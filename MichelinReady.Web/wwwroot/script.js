@@ -1,30 +1,3 @@
-const $ = id => document.getElementById(id);
-
-const storageKey = "michelinReadyV4";
-
-const units = [
-    "g",
-    "kg",
-    "ml",
-    "l",
-    "pieces",
-    "cloves",
-    "cups",
-    "tbsp",
-    "tsp",
-    "slices",
-    "bunches",
-    "cans"
-];
-
-let pantry = [];
-
-let cookingHistory = [];
-let savedRecipes = [];
-
-const preferenceIds = ["mode", "people", "minutes", "mealOptions", "vegan", "menu", "michelin", "cuisine", "custom"];
-const defaultPreferences = Object.fromEntries(preferenceIds.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value]));
-
 let plans = [];
 
 let activePlan = null;
@@ -35,191 +8,6 @@ let timer = null;
 
 let totalRecipeRequests = 0;
 let mealGeneration = null;
-
-// =====================================================
-// HELPER FUNCTIONS
-// =====================================================
-
-function clean(value) {
-    return value.trim().toLowerCase();
-}
-
-function round(value) {
-    return Number(value.toFixed(3));
-}
-
-function escapeHtml(value) {
-
-    return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-}
-
-// =====================================================
-// LOCAL STORAGE
-// =====================================================
-
-function save() {
-
-    if (accountSync.ownsState()) {
-        accountSync.changed();
-        return;
-    }
-
-    try {
-
-        localStorage.setItem(
-            storageKey,
-            JSON.stringify(kitchenSnapshot())
-        );
-
-    } catch {
-
-        $("pantryMessage").textContent =
-            "Local storage unavailable. Changes are temporary.";
-    }
-}
-
-function load() {
-    resetKitchenState();
-
-    try {
-        applyKitchenState(JSON.parse(localStorage.getItem(storageKey)));
-    } catch {
-        resetKitchenState();
-    }
-}
-
-function applyKitchenState(data) {
-    resetKitchenState();
-    if (!data) return;
-
-    if (Array.isArray(data.pantry)) {
-        pantry = data.pantry.filter(item =>
-            item && typeof item.name === "string" && item.name.trim().length > 0 &&
-            Number.isFinite(item.quantity) && item.quantity >= 0 && item.quantity <= 100000 &&
-            units.includes(item.unit) && ["normal", "first", "exclude"].includes(item.condition));
-    }
-
-    if (Array.isArray(data.cookingHistory)) {
-        cookingHistory = data.cookingHistory.filter(meal =>
-            meal && typeof meal.name === "string" && Number.isFinite(meal.rescueScore) &&
-            Number.isFinite(meal.priorityUses));
-    }
-
-    if (Array.isArray(data.savedRecipes)) {
-        savedRecipes = data.savedRecipes.filter(entry =>
-            entry && typeof entry.id === "string" && typeof entry.date === "string" &&
-            validRecipeSnapshot(entry.recipe));
-    }
-    applyPreferences(data.preferences);
-}
-
-function readPreferences() {
-    return Object.fromEntries(preferenceIds.map(id =>
-        [id, $(id).type === "checkbox" ? $(id).checked : $(id).value]));
-}
-
-function applyPreferences(values = {}) {
-    for (const id of preferenceIds) {
-        const element = $(id);
-        const value = values?.[id];
-        if (element.type === "checkbox") {
-            element.checked = typeof value === "boolean" ? value : defaultPreferences[id];
-        } else if (element.tagName === "SELECT") {
-            element.value = [...element.options].some(option => option.value === value) ? value : defaultPreferences[id];
-        } else if (id === "people") {
-            const count = Number(value);
-            element.value = Number.isInteger(count) && count >= 1 && count <= 8 ? String(count) : defaultPreferences[id];
-        } else {
-            element.value = typeof value === "string" ? value.slice(0, 500) : defaultPreferences[id];
-        }
-    }
-}
-
-function resetKitchenState() {
-    pantry = [];
-    cookingHistory = [];
-    savedRecipes = [];
-    applyPreferences();
-}
-
-function kitchenSnapshot() {
-    return { pantry, cookingHistory, savedRecipes, preferences: readPreferences() };
-}
-
-// =====================================================
-// BACKEND API CONNECTION
-// =====================================================
-
-async function api(url, body, signal) {
-
-    let response;
-
-    try {
-
-        response = await fetch(
-            url,
-            body === undefined
-                ? { signal }
-                : {
-                    method: "POST",
-                    signal,
-
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-
-                    body: JSON.stringify(body)
-                }
-        );
-
-    } catch {
-
-        throw new Error(
-            "Cannot connect to MichelinReady. " +
-            "Please try again shortly."
-        );
-    }
-
-    const text = await response.text();
-
-    let data;
-
-    try {
-
-        data = text ? JSON.parse(text) : null;
-
-    } catch {
-
-        throw new Error(
-            `Unexpected server response (${response.status}). ` +
-            "Please try again shortly."
-        );
-    }
-
-    if (!response.ok) {
-
-        throw new Error(
-            data?.error ||
-            data?.detail ||
-            data?.title ||
-            `Request failed (${response.status}).`
-        );
-    }
-
-    if (data === null) {
-
-        throw new Error(
-            "The server returned an empty response."
-        );
-    }
-
-    return data;
-}
 
 // =====================================================
 // REMOVE OUTDATED RECOMMENDATIONS
@@ -248,6 +36,9 @@ function invalidate() {
     $("report").hidden = true;
 
     $("cooking").hidden = true;
+    $("mealLogged").hidden = true;
+    $("cookbookMessage").textContent = "";
+    $("recipeSaveFeedback").hidden = true;
 
     $("status").textContent = "";
 }
@@ -998,6 +789,7 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         return;
     }
 
+    $("recipeSaveFeedback").hidden = false;
     $("results").innerHTML = `
         <div class="results-header">
             <div>
@@ -1100,7 +892,7 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
                 <div class="shopping-delta">
                     <strong>Shopping delta (missing quantities)</strong>
                     ${ingredientList(plan.buy)}
-                    <button class="secondary copy" type="button" style="margin-top: 10px;">
+                    <button class="secondary copy copy-shopping-list" type="button">
                         Copy buy-list
                     </button>
                 </div>
@@ -1118,6 +910,8 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
                     ${plan.buy.length ? "Review & cook →" : "Start cooking →"}
                 </button>
             </div>
+
+            <p class="card-save-feedback" aria-hidden="true"></p>
         `;
 
         card.querySelector(".start").onclick =
@@ -1132,8 +926,17 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         }
         updateSaveButton();
         saveButton.onclick = () => {
+            $("cookbookMessage").textContent = "";
+
             toggleSavedRecipe(recipe);
             updateSaveButton();
+
+            document.querySelectorAll(".card-save-feedback").forEach(element => {
+                element.textContent = "";
+            });
+
+            card.querySelector(".card-save-feedback").textContent =
+                $("cookbookMessage").textContent;
         };
 
         const copyButton = card.querySelector(".copy");
@@ -1155,114 +958,6 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
 
         $("results").appendChild(card);
     });
-}
-
-// =====================================================
-// PERSONAL COOKBOOK — read-only historical recipe copies
-// =====================================================
-
-function recipeSnapshot(plan, servings) {
-    return {
-        servings,
-        minutes: plan.minutes,
-        dishes: plan.dishes.map(dish => ({
-            name: dish.name,
-            description: dish.description,
-            ingredients: dish.ingredients.map(({name, quantity, unit}) => ({name, quantity, unit})),
-            steps: [...dish.steps],
-            pairing: dish.pairing || "",
-            upgrade: dish.upgrade || ""
-        }))
-    };
-}
-
-function validRecipeSnapshot(recipe) {
-    return !!recipe && Number.isInteger(recipe.servings) && recipe.servings >= 1 && recipe.servings <= 8 &&
-        Number.isFinite(recipe.minutes) && recipe.minutes > 0 &&
-        Array.isArray(recipe.dishes) && recipe.dishes.length > 0 &&
-        recipe.dishes.every(dish => dish && typeof dish.name === "string" &&
-            Array.isArray(dish.ingredients) && dish.ingredients.every(ingredient =>
-                ingredient && typeof ingredient.name === "string" &&
-                typeof ingredient.unit === "string" && Number.isFinite(ingredient.quantity)) &&
-            Array.isArray(dish.steps) && dish.steps.every(step => typeof step === "string"));
-}
-
-function recipeKey(recipe) {
-    return JSON.stringify([recipe.servings, recipe.minutes, recipe.dishes.map(dish =>
-        [dish.name, dish.ingredients.map(i => [i.name, i.quantity, i.unit]), dish.steps])]);
-}
-
-function findSavedRecipe(recipe) {
-    return savedRecipes.find(entry => recipeKey(entry.recipe) === recipeKey(recipe));
-}
-
-function toggleSavedRecipe(recipe) {
-    if (!validRecipeSnapshot(recipe)) return;
-    const existing = findSavedRecipe(recipe);
-    if (existing) {
-        savedRecipes = savedRecipes.filter(entry => entry.id !== existing.id);
-        $("cookbookMessage").textContent = "Recipe removed from your cookbook.";
-    } else {
-        // Keep enough headroom for the server's one-megabyte cookbook limit.
-        const entry = { id: crypto.randomUUID(), date: new Date().toISOString(), recipe };
-        const updated = [entry, ...savedRecipes];
-        if (new TextEncoder().encode(JSON.stringify(updated)).length > 800000) {
-            $("cookbookMessage").textContent = "Cookbook is full. Remove a saved recipe before adding another.";
-            $("cookbook").scrollIntoView({ behavior: "smooth" });
-            return;
-        }
-        savedRecipes = updated;
-        $("cookbookMessage").textContent = "Recipe added to your cookbook.";
-    }
-    save();
-    renderCookbook();
-}
-
-function recipeDetails(recipe) {
-    return `<details class="saved-recipe-details">
-        <summary>View recipe · ${escapeHtml(recipe.minutes)} min · ${escapeHtml(recipe.servings)} servings</summary>
-        ${recipe.dishes.map(dish => `<div class="saved-dish">
-            <h3>${escapeHtml(dish.name)}</h3>
-            <p>${escapeHtml(dish.description)}</p>
-            <h4>Ingredients</h4>
-            <ul class="cookbook-ingredients">${dish.ingredients.map(item =>
-                `<li><span>${escapeHtml(item.name)}</span><span>${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}</span></li>`).join("")}</ul>
-            <h4>Method</h4>
-            <ol>${dish.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
-            ${dish.pairing ? `<p><strong>Flavor &amp; balance:</strong> ${escapeHtml(dish.pairing)}</p>` : ""}
-            ${dish.upgrade ? `<p><strong>Chef’s technique:</strong> ${escapeHtml(dish.upgrade)}</p>` : ""}
-        </div>`).join("")}
-    </details>`;
-}
-
-function renderCookbook() {
-    $("savedRecipeCount").textContent = `${savedRecipes.length} saved`;
-    const container = $("savedRecipeList");
-    container.innerHTML = "";
-    if (!savedRecipes.length) {
-        container.innerHTML = '<p class="muted">No saved recipes yet. Generate a meal and select Save recipe to start your collection.</p>';
-        return;
-    }
-    for (const entry of savedRecipes) {
-        const card = document.createElement("article");
-        card.className = "saved-recipe-card";
-        card.innerHTML = `<div class="heading-row"><strong>${escapeHtml(entry.recipe.dishes.map(dish => dish.name).join(" + "))}</strong>
-            <button type="button" class="secondary remove-saved">Remove</button></div>
-            <p class="muted">Saved ${escapeHtml(new Date(entry.date).toLocaleDateString())}</p>
-            ${recipeDetails(entry.recipe)}`;
-        card.querySelector(".remove-saved").onclick = () => {
-            toggleSavedRecipe(entry.recipe);
-            // Keep all result-card controls consistent if the current plans still exist.
-            document.querySelectorAll("#results .save-recipe").forEach((button, index) => {
-                const current = plans[index];
-                if (!current) return;
-                const saved = findSavedRecipe(recipeSnapshot(current, Number($("people").value)));
-                button.textContent = saved ? "♥ Saved" : "♡ Save recipe";
-                button.setAttribute("aria-pressed", String(!!saved));
-            });
-        };
-        container.appendChild(card);
-    }
 }
 
 // =====================================================
@@ -1296,7 +991,7 @@ function startCooking(index) {
             <div class="shopping-delta">
                 <strong>Missing ingredients check</strong>
                 ${ingredientList(activePlan.buy)}
-                <label style="display:flex; align-items:center; gap:8px; margin-top:12px; cursor:pointer;">
+                <label class="purchase-confirmation">
                     <input type="checkbox" id="purchased">
                     <span>I picked up these extra quantities</span>
                 </label>
@@ -1307,7 +1002,7 @@ function startCooking(index) {
     activePlan.dishes.forEach(dish => {
 
         $("steps").innerHTML += `
-            <div class="recipe-section" style="margin-top:16px; padding-top:16px;">
+            <div class="recipe-section cooking-recipe-section">
                 <h3>${escapeHtml(dish.name)}</h3>
                 ${ingredientList(dish.ingredients)}
             </div>
@@ -1333,7 +1028,7 @@ function startCooking(index) {
 
         if ($("michelin").checked && dish.upgrade) {
             $("steps").innerHTML += `
-                <div class="upgrade" style="margin-top:12px;">
+                <div class="upgrade finishing-touch">
                     <strong>Chef’s finishing touch</strong>
                     <p>${formatCulinaryText(dish.upgrade)}</p>
                 </div>
@@ -1420,82 +1115,8 @@ $("finish").onclick = () => {
     $("pantryMessage").textContent =
         "Meal logged — used quantities deducted from your pantry.";
 
-    $("impact").scrollIntoView({
-        behavior: "smooth"
-    });
-};
-
-// =====================================================
-// IMPACT DASHBOARD
-// =====================================================
-
-function renderImpact() {
-
-    const mealCount = cookingHistory.length;
-
-    const priorityUses = cookingHistory.reduce(
-        (total, meal) => total + meal.priorityUses,
-        0
-    );
-
-    const withoutShopping = cookingHistory.filter(
-        meal => meal.noShopping
-    ).length;
-
-    const priorityMeals = cookingHistory.filter(
-        meal => meal.hadPriority
-    );
-
-    const average = priorityMeals.length
-        ? priorityMeals.reduce(
-            (total, meal) => total + meal.rescueScore,
-            0
-        ) / priorityMeals.length
-        : 0;
-
-    $("mealCount").textContent = mealCount;
-    $("priorityCount").textContent = priorityUses;
-    $("noShopCount").textContent = withoutShopping;
-
-    $("averageRescue").textContent =
-        priorityMeals.length
-            ? `${average.toFixed(1)}%`
-            : "—";
-
-    $("impactBar").style.width =
-        `${Math.min(100, Math.max(0, average))}%`;
-
-    $("impactMessage").textContent =
-        mealCount
-            ? "Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal."
-            : "Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.";
-
-    $("historyList").innerHTML = cookingHistory.length
-        ? cookingHistory.map(meal => `
-            <div class="history-row">
-                <strong>${escapeHtml(meal.name)}</strong>
-                <p class="muted">
-                    ${new Date(meal.date).toLocaleDateString()}
-                    · ${escapeHtml(meal.servings)} servings
-                    · ${meal.noShopping ? "Zero extra shopping" : "Used shopping delta"}
-                </p>
-                ${validRecipeSnapshot(meal.recipe) ? recipeDetails(meal.recipe) : ""}
-                ${meal.hadPriority ? `
-                    <p class="good">
-                        ${escapeHtml(meal.rescueScore)}% perishable rescue rate
-                    </p>
-                ` : ""}
-            </div>
-        `).join("")
-        : `<p class="muted">No cooked meals logged yet.</p>`;
-}
-
-$("resetHistory").onclick = () => {
-    if (!cookingHistory.length) return;
-    if (!window.confirm("Clear your cooking history and impact statistics?")) return;
-    cookingHistory = [];
-    save();
-    renderImpact();
+    $("mealLogged").hidden = false;
+    $("mealLogged").scrollIntoView({ behavior: "smooth" });
 };
 
 // =====================================================
@@ -1677,13 +1298,13 @@ $("runTests").onclick = async () => {
         const passed = tests.filter(test => test.passed).length;
 
         $("testResults").innerHTML = `
-            <h3 class="${passed === tests.length ? "good" : "bad"}" style="margin-top:16px; font-family:var(--font-mono); font-size:15px;">
+            <h3 class="validation-summary ${passed === tests.length ? "good" : "bad"}">
                 ${passed}/${tests.length} guardrails passing
             </h3>
 
             ${tests.map(test => `
                 <div class="test-row">
-                    <strong class="${test.passed ? "good" : "bad"}" style="font-family:var(--font-mono);">
+                    <strong class="validation-result ${test.passed ? "good" : "bad"}">
                         ${test.passed ? "PASS" : "FAIL"} · ${escapeHtml(test.name)}
                     </strong>
                     <p class="muted">${escapeHtml(test.explanation)}</p>
@@ -1705,12 +1326,20 @@ $("runTests").onclick = async () => {
 // INITIALIZE APPLICATION
 // =====================================================
 
+function redrawKitchen() {
+    invalidate();
+    renderPantry();
+    updateMode();
+    $("scan").disabled = false;
+    $("scanStatus").textContent = "";
+    $("photo").value = "";
+    $("pantryMessage").textContent = "";
+}
+
 async function initialize() {
 
     load();
     renderPantry();
-    renderImpact();
-    renderCookbook();
     updateMode();
     void accountSync.initialize();
 
@@ -1744,5 +1373,9 @@ async function initialize() {
         $("status").textContent = error.message;
     }
 }
+
+$("recipesNav").addEventListener("click", function () {
+    this.href = plans.length > 0 ? "#results" : "#mealSetup";
+});
 
 initialize();

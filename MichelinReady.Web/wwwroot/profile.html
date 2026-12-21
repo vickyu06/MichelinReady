@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Kitchen — MichelinReady</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css?v=1.1">
+    <script src="kitchen.js?v=1.1" defer></script>
+    <script src="accounts.js?v=1.1" defer></script>
+    <script src="profile.js?v=1.1" defer></script>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <a class="logo" href="/" data-kitchen-nav>Michelin<span>Ready</span></a>
+            <a href="/#pantry" data-kitchen-nav>Pantry</a>
+            <a href="/#mealSetup" data-kitchen-nav>Recipes</a>
+            <a href="#cookbook">Cookbook</a>
+            <a href="#impact">Impact</a>
+            <button id="accountSignIn" class="account-button" type="button" hidden>Sign in with Google</button>
+            <span id="accountName" class="account-name" hidden></span>
+            <button id="accountSignOut" class="account-button" type="button" hidden>Sign out</button>
+        </nav>
+        <div id="accountStatusBar" class="account-status-bar" hidden>
+            <span id="accountStatus" role="status" aria-live="polite"></span>
+            <button id="accountRetry" class="account-button" type="button" hidden>Retry</button>
+        </div>
+        <section class="profile-hero">
+            <div class="profile-avatar" id="profileAvatar" aria-hidden="true">G</div>
+            <div>
+                <h1 id="profileTitle">My kitchen</h1>
+                <p id="profileSubtitle">Guest cookbook · saved on this browser</p>
+            </div>
+            <a class="hero-button" href="/#pantry" data-kitchen-nav>Plan a meal →</a>
+        </section>
+    </header>
+    <main class="profile-main">
+        <section class="panel profile-summary">
+            <div class="heading-row">
+                <h2>My preferences</h2>
+                <a class="profile-link" href="/#mealSetup" data-kitchen-nav>Edit meal preferences →</a>
+            </div>
+            <div id="profilePreferences" class="profile-preferences"></div>
+        </section>
+        <!-- PERSONAL COOKBOOK -->
+        <section class="panel" id="cookbook">
+            <div class="heading-row">
+                <div>
+                    <h2>My cookbook</h2>
+                </div>
+                <span class="badge" id="savedRecipeCount">0 saved</span>
+            </div>
+            <p class="muted">Save recipes you want to revisit. Quantities shown are from when the recipe was generated;
+                check your current pantry and dietary needs before cooking again.</p>
+            <p id="cookbookMessage" aria-live="polite"></p>
+            <div id="savedRecipeList"></div>
+        </section>
+
+        <!-- IMPACT DASHBOARD -->
+        <section class="panel" id="impact">
+            <div class="heading-row">
+                <div>
+                    <p class="eyebrow">Household Waste Log</p>
+                    <h2>Kitchen impact</h2>
+                </div>
+                <span class="badge">Verified cooked meals</span>
+            </div>
+
+            <div class="stats">
+                <div class="stat">
+                    <small>Meals cooked</small>
+                    <strong id="mealCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small>Perishables rescued</small>
+                    <strong id="priorityCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small>Zero-trip dinners</small>
+                    <strong id="noShopCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small>Avg. rescue rate</small>
+                    <strong id="averageRescue">—</strong>
+                </div>
+            </div>
+
+            <div class="progress">
+                <div id="impactBar"></div>
+            </div>
+
+            <p id="impactMessage" class="muted"></p>
+
+            <details>
+                <summary>Cooking log</summary>
+                <div id="historyList"></div>
+                <button id="resetHistory" class="text-button" type="button">
+                    Clear cooking log
+                </button>
+            </details>
+        </section>
+
+    </main>
+    <footer>
+        <strong>MichelinReady</strong>
+        <p>Practical home cooking built around reducing household food waste.</p>
+        <small>Always verify allergen labels and food safety before serving.</small>
+        <p><a href="/privacy.html" data-kitchen-nav>Privacy policy</a></p>
+    </footer>
+</body>
+
+</html>

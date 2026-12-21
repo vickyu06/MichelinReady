@@ -132,3 +132,22 @@ recipe and asks users to check their current pantry and dietary needs.
 Existing vegan selection is retained; other dietary notes are saved as AI
 preferences, not hard allergen guarantees. Personalized AI recommendations are
 not implemented in this version.
+
+### Personal dashboard
+
+`/profile.html` is the separate My Kitchen page containing saved recipes,
+previously cooked meals, waste-rescue statistics and the remembered meal
+preferences. It shares the same Supabase account record and guest localStorage
+state as the recipe workspace at `/`. No additional SQL migration is required.
+Both pages use the same Google callback at the root URL; after signing in,
+the user can open My Kitchen from the navigation.
+
+### Public privacy notice / Google production sign-in
+
+The public `/privacy.html` page describes account and AI request processing
+and is linked from both the homepage and My Kitchen. Configure
+`PRIVACY_CONTACT_EMAIL` in Render with the team's approved public support
+address (not a credential). Review the policy before publishing, confirm that
+the team can respond to data requests, and use the deployed policy URL in the
+Google Auth Platform Branding settings. The Google project's domain/brand
+verification requirements may still apply.

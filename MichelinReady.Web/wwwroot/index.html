@@ -12,9 +12,10 @@
         href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=account-library-1">
-    <script src="accounts.js?v=account-library-1" defer></script>
-    <script src="script.js?v=account-library-1" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.1">
+    <script src="kitchen.js?v=1.1" defer></script>
+    <script src="accounts.js?v=1.1" defer></script>
+    <script src="script.js?v=1.1" defer></script>
 </head>
 
 <body>
@@ -26,9 +27,9 @@
             </a>
 
             <a href="#pantry">Pantry</a>
-            <a href="#results">Recipes</a>
-            <a href="#cookbook">Cookbook</a>
-            <a href="#impact">Impact</a>
+            <a href="#mealSetup" id="recipesNav">Recipes</a>
+            <a href="/profile.html#cookbook" data-kitchen-nav>Cookbook</a>
+            <a href="/profile.html" data-kitchen-nav>My kitchen</a>
             <a href="#lab">Validation</a>
 
             <span class="engine-pill" title="AI Engine Status">
@@ -37,7 +38,7 @@
                 <small id="modelStatus" hidden></small>
             </span>
             <button id="accountSignIn" class="account-button" type="button" hidden>Sign in with Google</button>
-            <span id="accountName" class="account-name" hidden></span>
+            <a href="/profile.html" id="accountName" class="account-name" data-kitchen-nav hidden></a>
             <button id="accountSignOut" class="account-button" type="button" hidden>Sign out</button>
         </nav>
         <div id="accountStatusBar" class="account-status-bar" hidden>
@@ -58,6 +59,9 @@
                     Log what’s sitting on your shelf, prioritize what needs rescuing tonight,
                     and cook quantity-verified recipes without an extra store run.
                 </p>
+
+                <p class="account-privacy-note">Sign in to save your kitchen and recipes across devices. Guest mode is
+                    always available. <a href="/privacy.html">Privacy policy</a></p>
 
                 <div class="hero-actions">
                     <a href="#pantry" class="hero-button">
@@ -183,7 +187,7 @@
             </section>
 
             <!-- RIGHT: COOKING PREFERENCES -->
-            <section class="panel preferences-panel">
+            <section class="panel preferences-panel" id="mealSetup">
 
                 <p class="eyebrow">02 / Meal Setup</p>
                 <h2>Tonight’s constraints</h2>
@@ -267,7 +271,8 @@
                         placeholder="e.g. Only have a frying pan, prefer mild spice, beginner-friendly prep."></textarea>
                 </label>
 
-                <p class="muted micro-note">Your meal preferences are saved automatically. Use kitchen notes for vegetarian or other preferences; mark allergens as Exclude in your inventory.</p>
+                <p class="muted micro-note">Your meal preferences are saved automatically. Use kitchen notes for
+                    vegetarian or other preferences; mark allergens as Exclude in your inventory.</p>
 
                 <button class="primary" id="generate" type="button">
                     Plan tonight’s meal →
@@ -280,7 +285,15 @@
         </div>
 
         <!-- RECIPES -->
+        <div id="recipeSaveFeedback" class="recipe-save-feedback" hidden><span id="cookbookMessage"
+                aria-live="polite"></span> <a href="/profile.html#cookbook" data-kitchen-nav>My cookbook →</a></div>
         <section id="results"></section>
+        <section id="mealLogged" class="panel" hidden>
+            <h2>Meal logged</h2>
+            <p>Ingredient quantities have been deducted from your pantry.</p>
+            <a href="/profile.html#impact" class="profile-link" data-kitchen-nav>View cooking history →</a>
+            <a href="#pantry" class="profile-link">Back to pantry</a>
+        </section>
 
         <!-- COOKING ASSISTANT -->
         <section id="cooking" class="panel" hidden>
@@ -327,64 +340,6 @@
             </details>
         </section>
 
-        <!-- PERSONAL COOKBOOK -->
-        <section class="panel" id="cookbook">
-            <div class="heading-row">
-                <div><h2>My cookbook</h2></div>
-                <span class="badge" id="savedRecipeCount">0 saved</span>
-            </div>
-            <p class="muted">Save recipes you want to revisit. Quantities shown are from when the recipe was generated; check your current pantry and dietary needs before cooking again.</p>
-            <p id="cookbookMessage" aria-live="polite"></p>
-            <div id="savedRecipeList"></div>
-        </section>
-
-        <!-- IMPACT DASHBOARD -->
-        <section class="panel" id="impact">
-            <div class="heading-row">
-                <div>
-                    <p class="eyebrow">Household Waste Log</p>
-                    <h2>Kitchen impact</h2>
-                </div>
-                <span class="badge">Verified cooked meals</span>
-            </div>
-
-            <div class="stats">
-                <div class="stat">
-                    <small>Meals cooked</small>
-                    <strong id="mealCount">0</strong>
-                </div>
-
-                <div class="stat">
-                    <small>Perishables rescued</small>
-                    <strong id="priorityCount">0</strong>
-                </div>
-
-                <div class="stat">
-                    <small>Zero-trip dinners</small>
-                    <strong id="noShopCount">0</strong>
-                </div>
-
-                <div class="stat">
-                    <small>Avg. rescue rate</small>
-                    <strong id="averageRescue">—</strong>
-                </div>
-            </div>
-
-            <div class="progress">
-                <div id="impactBar"></div>
-            </div>
-
-            <p id="impactMessage" class="muted"></p>
-
-            <details>
-                <summary>Cooking log</summary>
-                <div id="historyList"></div>
-                <button id="resetHistory" class="text-button" type="button">
-                    Clear cooking log
-                </button>
-            </details>
-        </section>
-
         <!-- VALIDATION LABORATORY (Styled as an Engineering Console) -->
         <section id="lab" class="panel lab-console">
             <div class="heading-row">
@@ -411,6 +366,7 @@
         <strong>MichelinReady</strong>
         <p>Practical home cooking built around reducing household food waste.</p>
         <small>Always verify allergen labels and food safety before serving.</small>
+        <p><a href="/privacy.html" data-kitchen-nav>Privacy policy</a></p>
     </footer>
 
 </body>

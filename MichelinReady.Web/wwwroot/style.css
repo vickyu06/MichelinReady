@@ -1480,6 +1480,7 @@ footer p {
         animation: none;
     }
 }
+
 /* Optional account and sync controls */
 .account-button {
     background: #ffffff12;
@@ -1487,7 +1488,11 @@ footer p {
     color: white;
     white-space: nowrap;
 }
-.account-button:hover:not(:disabled) { background: #ffffff25; }
+
+.account-button:hover:not(:disabled) {
+    background: #ffffff25;
+}
+
 .account-name {
     max-width: 185px;
     overflow: hidden;
@@ -1496,6 +1501,7 @@ footer p {
     font-size: 13px;
     color: #ebd096;
 }
+
 .account-status-bar {
     max-width: 1200px;
     margin: auto;
@@ -1507,16 +1513,229 @@ footer p {
     font-size: 13px;
     color: #d6e2d9;
 }
-.account-status-bar .account-button { padding: 5px 12px; }
+
+.account-status-bar .account-button {
+    padding: 5px 12px;
+}
 
 /* Personal recipe archive */
 .saved-recipe-card {
     padding: 16px 0;
     border-top: 1px solid var(--border);
 }
-.saved-recipe-card .heading-row { align-items: center; }
-.saved-recipe-details { margin-top: 10px; }
-.saved-dish { padding: 12px 0; }
-.saved-dish li { margin-bottom: 5px; line-height: 1.5; }
-.save-recipe[aria-pressed="true"] { color: var(--green); background: var(--green-light); }
-.recipe-footer-bar .save-recipe { flex-shrink: 0; }
+
+.saved-recipe-card .heading-row {
+    align-items: center;
+}
+
+.saved-recipe-details {
+    margin-top: 10px;
+}
+
+.saved-dish {
+    padding: 12px 0;
+}
+
+.saved-dish li {
+    margin-bottom: 5px;
+    line-height: 1.5;
+}
+
+.save-recipe[aria-pressed="true"] {
+    color: var(--green);
+    background: var(--green-light);
+}
+
+.recipe-footer-bar .save-recipe {
+    flex-shrink: 0;
+}
+
+/* Dedicated personal kitchen page */
+.profile-hero {
+    max-width: 1200px;
+    margin: auto;
+    padding: 34px 28px 40px;
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.profile-hero h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(26px, 4vw, 40px);
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.profile-hero p {
+    margin: 8px 0 0;
+    color: #d6e2d9;
+    overflow-wrap: anywhere;
+}
+
+.profile-hero>div:nth-child(2) {
+    flex: 1;
+    min-width: 180px;
+}
+
+.profile-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #ebd096;
+    color: var(--green);
+    font: 600 28px var(--font-serif);
+    flex-shrink: 0;
+}
+
+.profile-main {
+    max-width: 1000px;
+}
+
+.profile-preferences {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+}
+
+.profile-preferences>div {
+    padding: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.profile-preferences small,
+.profile-preferences strong {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.profile-preferences small {
+    color: var(--muted);
+    margin-bottom: 5px;
+}
+
+.profile-preferences .profile-notes {
+    grid-column: 1 / -1;
+}
+
+.profile-link,
+.recipe-save-feedback a {
+    color: var(--green-mid);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+#mealLogged .profile-link {
+    margin-right: 16px;
+}
+
+.recipe-save-feedback {
+    margin: 12px 0;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.recipe-save-feedback span {
+    color: var(--green-mid);
+}
+
+/* Public privacy notice */
+.account-privacy-note {
+    font-size: 13px;
+    color: #d6e2d9;
+    line-height: 1.6;
+}
+
+.account-privacy-note a,
+footer a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.privacy-main {
+    max-width: 850px;
+}
+
+.privacy-document h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(30px, 5vw, 44px);
+    margin: 0 0 8px;
+}
+
+.privacy-document h2 {
+    font-family: var(--font-serif);
+    font-size: 23px;
+    margin-top: 28px;
+}
+
+.privacy-document p,
+.privacy-document li {
+    line-height: 1.7;
+}
+
+.privacy-document a {
+    color: var(--green-mid);
+    overflow-wrap: anywhere;
+}
+
+.privacy-document li {
+    margin-bottom: 8px;
+}
+
+/* Shopping and cooking controls */
+
+.copy-shopping-list {
+    margin-top: 10px;
+}
+
+.purchase-confirmation {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    cursor: pointer;
+}
+
+.cooking-recipe-section {
+    margin-top: 16px;
+    padding-top: 16px;
+}
+
+.finishing-touch {
+    margin-top: 12px;
+}
+
+/* Validation laboratory */
+
+.validation-summary {
+    margin-top: 16px;
+    font-family: var(--font-mono);
+    font-size: 15px;
+}
+
+.validation-result {
+    font-family: var(--font-mono);
+}
+
+/* Recipe card save feedback */
+
+.card-save-feedback {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--green-mid);
+    text-align: right;
+}
+
+.card-save-feedback:empty {
+    display: none;
+}

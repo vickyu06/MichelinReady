@@ -26,16 +26,7 @@ const accountSync = (() => {
     }
 
     function redraw() {
-        invalidate();
-        renderPantry();
-        renderImpact();
-        renderCookbook();
-        updateMode();
-        $("cookbookMessage").textContent = "";
-        $("scan").disabled = false;
-        $("scanStatus").textContent = "";
-        $("photo").value = "";
-        $("pantryMessage").textContent = "";
+        redrawKitchen();
     }
 
     async function transition(next) {
@@ -220,6 +211,31 @@ const accountSync = (() => {
         }
     }
 
+    document.addEventListener("click", async event => {
+        const link = event.target.closest?.("a[data-kitchen-nav]");
+        if (!link || event.defaultPrevented || event.button !== 0 ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+            !user || (!dirty && !pending)) return;
+        const destination = new URL(link.href, window.location.href);
+        if (destination.origin !== window.location.origin ||
+            (destination.pathname === window.location.pathname && destination.hash)) return;
+        event.preventDefault();
+        if (switching) return;
+        busy(true);
+        try {
+            if (await flush()) window.location.assign(destination.href);
+            else status("Could not finish syncing. Retry saving before opening the other page.", !conflict);
+        } finally {
+            busy(false);
+            if (user && !ready) document.querySelector("main").inert = true;
+        }
+    });
+
+    // Re-read shared state when restoring a page from the browser's back/forward cache.
+    window.addEventListener("pageshow", event => {
+        if (event.persisted && !dirty && !pending) window.location.reload();
+    });
+
     window.addEventListener("beforeunload", event => {
         if (user && (dirty || pending)) {
             event.preventDefault();
@@ -227,5 +243,6 @@ const accountSync = (() => {
         }
     });
 
-    return { initialize, changed, ownsState: () => !!user, epoch: () => generation };
+    return { initialize, changed, ownsState: () => !!user, epoch: () => generation,
+        identity: () => user ? { email: user.email || "", name: user.user_metadata?.full_name || user.user_metadata?.name || "" } : null };
 })();

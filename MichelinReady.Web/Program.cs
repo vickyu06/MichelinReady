@@ -170,6 +170,17 @@ app.MapGet("/api/account-config", () =>
     return Results.Ok(new { configured = true, url = uri.GetLeftPart(UriPartial.Authority), publishableKey = key });
 });
 
+// The support address is intentionally public, never an admin credential.
+app.MapGet("/api/privacy-contact", () =>
+{
+    var email = builder.Configuration["PRIVACY_CONTACT_EMAIL"]?.Trim();
+    if (!System.Net.Mail.MailAddress.TryCreate(email, out var address) ||
+        !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase))
+        return Results.Ok(new { email = (string?)null });
+
+    return Results.Ok(new { email = address.Address });
+});
+
 // =====================================================
 // STRUCTURED AI RESPONSE SCHEMAS
 // =====================================================
