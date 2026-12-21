@@ -30,6 +30,7 @@ let revision = 0;
 let timer = null;
 
 let totalRecipeRequests = 0;
+let mealGeneration = null;
 
 // =====================================================
 // HELPER FUNCTIONS
@@ -125,7 +126,7 @@ function load() {
 // BACKEND API CONNECTION
 // =====================================================
 
-async function api(url, body) {
+async function api(url, body, signal) {
 
     let response;
 
@@ -134,9 +135,10 @@ async function api(url, body) {
         response = await fetch(
             url,
             body === undefined
-                ? {}
+                ? { signal }
                 : {
                     method: "POST",
+                    signal,
 
                     headers: {
                         "Content-Type": "application/json"
@@ -149,8 +151,8 @@ async function api(url, body) {
     } catch {
 
         throw new Error(
-            "Cannot connect to the backend. " +
-            "Check whether dotnet run is running."
+            "Cannot connect to MichelinReady. " +
+            "Please try again shortly."
         );
     }
 
@@ -166,7 +168,7 @@ async function api(url, body) {
 
         throw new Error(
             `Unexpected server response (${response.status}). ` +
-            "Check the VS Code terminal."
+            "Please try again shortly."
         );
     }
 
@@ -197,6 +199,14 @@ async function api(url, body) {
 function invalidate() {
 
     revision++;
+
+    // Stop work on outdated pantry or preference data.
+    if (mealGeneration) {
+        mealGeneration.abort();
+        mealGeneration = null;
+        $("generate").disabled = false;
+        $("generate").textContent = "Plan tonight’s meal →";
+    }
 
     plans = [];
 
@@ -585,6 +595,7 @@ function updateMode() {
     "mode",
     "people",
     "minutes",
+    "mealOptions",
     "vegan",
     "menu",
     "michelin",
@@ -663,55 +674,115 @@ async function generate() {
     invalidate();
 
     const currentRevision = revision;
+    const controller = new AbortController();
+    mealGeneration = controller;
+    const requestedOptions = Number($("mealOptions").value);
 
     $("generate").disabled = true;
-    $("generate").textContent = "Planning menu & verifying quantities...";
+    $("generate").textContent = "Planning meals & verifying quantities...";
 
     $("results").innerHTML = `
         <div class="loading">
             <div class="spinner"></div>
-            <h2>Drafting tonight’s menu</h2>
+            <h2>Drafting tonight’s options</h2>
             <p class="muted">
-                Cross-checking quantities, exclusions, and perishable rescue targets.
+                Each meal is generated and checked independently.
+                Verified recommendations will appear as they finish.
             </p>
         </div>
     `;
 
+    const combined = {
+        aiCalls: 0,
+        rejectedDrafts: 0,
+        repaired: 0,
+        accepted: 0,
+        trace: []
+    };
+    const signatures = new Set();
+    const warnings = [];
+    let completed = 0;
+
+    // Each option has its own HTTP request and timeout. A slow draft
+    // cannot prevent the other verified recipes from being displayed.
+    async function generateOption(optionId) {
+        try {
+            const data = await api(
+                "/api/plan",
+                { ...request, optionId },
+                controller.signal
+            );
+
+            if (controller.signal.aborted || currentRevision !== revision) return;
+
+            totalRecipeRequests += data.report.aiCalls;
+            combined.aiCalls += data.report.aiCalls;
+            combined.rejectedDrafts += data.report.rejectedDrafts;
+            combined.repaired += data.report.repaired;
+            combined.trace.push(...data.report.trace);
+
+            for (const plan of data.plans) {
+                const signature = plan.dishes.map(dish => clean(dish.name)).sort().join("|");
+                if (signatures.has(signature)) {
+                    combined.trace.push({
+                        attempt: 0,
+                        id: optionId,
+                        status: "Duplicate omitted",
+                        message: "An identical recommendation is already displayed."
+                    });
+                    continue;
+                }
+                signatures.add(signature);
+                plans.push(plan);
+            }
+
+            if (data.report.warning) warnings.push(data.report.warning);
+
+        } catch (error) {
+            if (controller.signal.aborted || currentRevision !== revision) return;
+            warnings.push(error.message);
+            combined.trace.push({
+                attempt: 0,
+                id: optionId,
+                status: "Option unavailable",
+                message: error.message
+            });
+        }
+
+        if (controller.signal.aborted || currentRevision !== revision) return;
+
+        completed++;
+        combined.accepted = plans.length;
+        plans.sort((a, b) => b.score - a.score || a.buy.length - b.buy.length || a.minutes - b.minutes);
+        $("apiUsage").textContent = `Session requests: ${totalRecipeRequests}`;
+        renderReport(combined);
+
+        if (plans.length || completed === requestedOptions) {
+            const firstVisibleResult = !document.querySelector("#results .recipe-card");
+            renderResults(requestedOptions - completed, warnings, combined.trace);
+            if (firstVisibleResult && !activePlan) {
+                $("results").scrollIntoView({ behavior: "smooth" });
+            }
+        }
+        const progress = `${plans.length} of ${requestedOptions} verified meal options`;
+        $("status").textContent = completed < requestedOptions
+            ? `${progress} ready · ${requestedOptions - completed} still checking…`
+            : plans.length < requestedOptions
+                ? `${progress} ready. ${warnings[0] || "Some alternatives did not pass the checks or were duplicates."}`
+                : `${progress} ready.`;
+    }
+
     try {
-
-        const data = await api("/api/plan", request);
-
-        totalRecipeRequests += data.report.aiCalls;
-
-        $("apiUsage").textContent =
-            `Session requests: ${totalRecipeRequests}`;
-
-        if (currentRevision !== revision) return;
-
-        plans = data.plans;
-
-        renderReport(data.report);
-        renderResults();
-
-        $("status").textContent =
-            data.report.warning ||
-            `${plans.length} verified option${plans.length === 1 ? "" : "s"} ready.`;
-
-        $("results").scrollIntoView({
-            behavior: "smooth"
-        });
-
-    } catch (error) {
-
-        if (currentRevision !== revision) return;
-
-        $("results").innerHTML = "";
-        $("status").textContent = error.message;
+        await Promise.allSettled(
+            Array.from({ length: requestedOptions }, (_, index) => generateOption(index + 1))
+        );
 
     } finally {
-
-        $("generate").disabled = false;
-        $("generate").textContent = "Plan tonight’s meal →";
+        if (mealGeneration === controller) {
+            mealGeneration = null;
+            $("generate").disabled = false;
+            $("generate").textContent = "Plan tonight’s meal →";
+        }
     }
 }
 
@@ -784,7 +855,7 @@ function renderReport(report) {
             return `
                 <div class="trace-row">
                     <strong class="${success ? "good" : "bad"}">
-                        Pass ${entry.attempt}${entry.id ? ` · Draft ${entry.id}` : ""} · ${escapeHtml(entry.status)}
+                        ${entry.attempt ? `Pass ${entry.attempt} · ` : ""}${entry.id ? `Draft ${entry.id} · ` : ""}${escapeHtml(entry.status)}
                     </strong>
                     <p>${escapeHtml(entry.message)}</p>
                 </div>
@@ -860,23 +931,50 @@ function utilizationHtml(plan) {
 // DISPLAY RECIPES
 // =====================================================
 
-function renderResults() {
+function renderResults(remaining = 0, warnings = [], trace = []) {
 
     if (!plans.length) {
+        const failures = [...new Set(warnings.filter(Boolean))];
+        const rejections = trace.filter(entry => entry.status === "Rejected");
+        const latestRejectionByOption = new Map(
+            rejections.map(entry => [entry.id, entry.message])
+        );
+        const reasons = [...new Set(latestRejectionByOption.values())];
+        const title = failures.length
+            ? (reasons.length ? "No verified recipes returned" : "AI could not complete the meal suggestions")
+            : "No recipes matched every constraint";
+        const advice = failures.length
+            ? "An AI request failed or did not finish. Try again, or select fewer meal options. See the specific reason below."
+            : "Try adding another staple, relaxing your maximum cooking time, or switching from Strict to Flexible mode.";
 
         $("results").innerHTML = `
             <div class="panel">
-                <h2>No recipes matched every constraint</h2>
-                <p class="muted">
-                    Try adding another staple, relaxing your max cooking time, or switching from Strict to Flexible mode.
-                </p>
+                <h2>${title}</h2>
+                <p class="muted">${advice}</p>
+                ${failures.length ? `
+                    <div role="alert">
+                        <strong>AI request issues</strong>
+                        <ul>${failures.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+                    </div>` : ""}
+                ${reasons.length ? `
+                    <div>
+                        <strong>Why recipes were rejected</strong>
+                        <ul>${reasons.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+                    </div>` : ""}
                 <button id="retry" class="secondary" type="button">
                     Try again
+                </button>
+                <button id="viewValidation" class="secondary" type="button">
+                    View validation details
                 </button>
             </div>
         `;
 
         $("retry").onclick = generate;
+        $("viewValidation").onclick = () => {
+            $("report").querySelector("details").open = true;
+            $("report").scrollIntoView({ behavior: "smooth" });
+        };
         return;
     }
 
@@ -885,8 +983,9 @@ function renderResults() {
             <div>
                 <p class="eyebrow">03 / Verified Recommendations</p>
                 <h2>Recommended for tonight</h2>
+                ${remaining ? `<p class="muted" role="status">${remaining} more option${remaining === 1 ? "" : "s"} being checked…</p>` : ""}
             </div>
-            <button id="regenerateTop" class="secondary" type="button">
+            <button id="regenerateTop" class="secondary" type="button" ${remaining ? "disabled" : ""}>
                 ↻ Draft alternatives
             </button>
         </div>
@@ -1423,7 +1522,7 @@ $("scan").onclick = async () => {
 $("runTests").onclick = async () => {
 
     $("runTests").disabled = true;
-    $("testResults").textContent = "Executing 10 validation cases...";
+    $("testResults").textContent = "Executing validation cases...";
 
     try {
 
@@ -1483,10 +1582,10 @@ async function initialize() {
             $("providerStatus").parentElement.title =
                 `${providerName} (${status.model})`;
         } else {
-            $("providerStatus").textContent = `${providerName} · Key missing`;
+            $("providerStatus").textContent = `${providerName} · Unavailable`;
             $("providerStatus").className = "bad";
             $("status").textContent =
-                "API key not configured — constraint validation suite below is still runnable.";
+                "The shared AI service is temporarily unavailable. You can still run the validation suite.";
         }
 
     } catch (error) {

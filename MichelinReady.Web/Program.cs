@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,7 +22,7 @@ app.UseStaticFiles();
 // gemini
 
 var provider = (
-    Environment.GetEnvironmentVariable("AI_PROVIDER")
+    builder.Configuration["AI_PROVIDER"]
     ?? "adaption"
 ).Trim().ToLowerInvariant();
 
@@ -42,9 +45,96 @@ var (endpoint, model, keyName) = provider switch
     )
 };
 
-var apiKey = Environment.GetEnvironmentVariable(
-    keyName
-)?.Trim();
+// Only the server reads this credential. Environment variables are
+// supplied by the host; local developers can use .NET user secrets.
+var apiKey = builder.Configuration[keyName]?.Trim();
+
+// Keep the current model. Speed tuning affects only the initial recipe draft;
+// difficult or rejected drafts can still use the original model settings.
+var recipeReasoningEffort = (builder.Configuration["AI_RECIPE_REASONING_EFFORT"] ?? "none")
+    .Trim().ToLowerInvariant();
+var recipeMaxTokens = builder.Configuration.GetValue("AI_RECIPE_MAX_TOKENS", 0);
+var recipeTimeoutSeconds = builder.Configuration.GetValue("AI_RECIPE_TIMEOUT_SECONDS", 120);
+
+if (recipeReasoningEffort is not ("default" or "none" or "minimal" or "low" or "medium" or "high") ||
+    recipeMaxTokens < 0 || recipeMaxTokens > 32768 ||
+    recipeTimeoutSeconds < 30 || recipeTimeoutSeconds > 300)
+{
+    throw new InvalidOperationException("Invalid AI recipe performance settings.");
+}
+
+if (string.IsNullOrWhiteSpace(apiKey))
+{
+    app.Logger.LogWarning("AI service is not configured. Set {KeyName} on the server.", keyName);
+}
+
+// Count actual provider calls, including recipe correction attempts.
+// These limits are shared by all visitors to this server instance.
+var hourlyLimit = builder.Configuration.GetValue("AI_CALLS_PER_HOUR", 120);
+var concurrentLimit = builder.Configuration.GetValue("AI_MAX_CONCURRENT_CALLS", 3);
+var queueLimit = builder.Configuration.GetValue("AI_MAX_QUEUED_CALLS", 6);
+
+if (hourlyLimit < 1 || concurrentLimit < 1 || queueLimit < 0)
+{
+    throw new InvalidOperationException("AI request limits must be positive integers.");
+}
+
+using var aiRateLimiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+{
+    PermitLimit = hourlyLimit,
+    Window = TimeSpan.FromHours(1),
+    QueueLimit = 0,
+    AutoReplenishment = true
+});
+
+using var aiConcurrencyLimiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+{
+    PermitLimit = concurrentLimit,
+    QueueLimit = queueLimit,
+    QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+});
+
+// Only token counts are logged, never credentials, prompts, or images.
+// Totals cover provider responses received during this server process.
+var usageLock = new object();
+long serverInputTokens = 0;
+long serverOutputTokens = 0;
+long serverTotalTokens = 0;
+
+static long? ReadTokenCount(JsonElement obj, string property)
+{
+    return obj.ValueKind == JsonValueKind.Object &&
+        obj.TryGetProperty(property, out var count) &&
+        count.ValueKind == JsonValueKind.Number &&
+        count.TryGetInt64(out long value) && value >= 0
+        ? value : null;
+}
+
+void LogTokenUsage(JsonElement response, string operation, long elapsedMs, string profile)
+{
+    if (!response.TryGetProperty("usage", out var usage) ||
+        ReadTokenCount(usage, "prompt_tokens") is not long input ||
+        ReadTokenCount(usage, "completion_tokens") is not long output)
+    {
+        app.Logger.LogInformation("AI usage unavailable for {Operation}.", operation);
+        return;
+    }
+
+    long total = ReadTokenCount(usage, "total_tokens") ?? input + output;
+    long? reasoning = usage.TryGetProperty("completion_tokens_details", out var details)
+        ? ReadTokenCount(details, "reasoning_tokens") : null;
+    lock (usageLock)
+    {
+        serverInputTokens += input;
+        serverOutputTokens += output;
+        serverTotalTokens += total;
+
+        app.Logger.LogInformation(
+            "AI TOKEN USAGE | {Operation} | Profile={Profile}, DurationMs={ElapsedMs} | Input={Input}, Output={Output}, Reasoning={Reasoning}, Total={Total} | Since startup: Input={ServerInput}, Output={ServerOutput}, Total={ServerTotal}",
+            operation, profile, elapsedMs, input, output, reasoning, total, serverInputTokens, serverOutputTokens, serverTotalTokens
+        );
+    }
+}
 
 var json = new JsonSerializerOptions(
     JsonSerializerDefaults.Web
@@ -107,22 +197,41 @@ var foodSchema = Schema(
     ("unit", Text())
 );
 
-var dishSchema = Schema(
+// Numeric limits are applied only to optimized menus; standard mode
+// retains the original response schema for provider compatibility.
+var menuFoodSchema = Schema(
+    ("name", Text()),
+    ("quantity", new { type = "number", minimum = 0.001m, maximum = 100000 }),
+    ("unit", Text())
+);
+
+object DishSchema(object ingredients) => Schema(
     ("name", Text()),
     ("description", Text()),
     ("minutes", Integer()),
     ("difficulty", Text()),
-    ("ingredients", ArrayOf(foodSchema)),
+    ("ingredients", ArrayOf(ingredients)),
     ("steps", ArrayOf(Text())),
     ("upgrade", Text()),
     ("pairing", Text())
 );
 
-var recipeSchema = Schema(
+var dishSchema = DishSchema(foodSchema);
+var menuDishSchema = DishSchema(menuFoodSchema);
+
+object RecipeSchema(bool menu, bool enforceDishCount) => Schema(
     ("plans", ArrayOf(
         Schema(
             ("id", Integer()),
-            ("dishes", ArrayOf(dishSchema))
+            ("dishes", enforceDishCount
+                ? new
+                {
+                    type = "array",
+                    items = menu ? menuDishSchema : dishSchema,
+                    minItems = menu ? 2 : 1,
+                    maxItems = menu ? 2 : 1
+                }
+                : ArrayOf(dishSchema))
         )
     ))
 );
@@ -142,13 +251,37 @@ async Task<T> AskAI<T>(
     object input,
     object schema,
     string schemaName,
-    CancellationToken ct
+    CancellationToken ct,
+    bool fastRecipeDraft = false,
+    bool multiDish = false
 )
 {
     if (string.IsNullOrWhiteSpace(apiKey))
     {
         throw new InvalidOperationException(
             $"Missing {keyName}."
+        );
+    }
+
+    // Wait in a short bounded queue rather than rejecting every simultaneous
+    // visitor. The caller's cancellation/deadline includes queue time.
+    using var concurrencyLease = await aiConcurrencyLimiter.AcquireAsync(1, ct);
+    if (!concurrencyLease.IsAcquired)
+    {
+        throw new HttpRequestException(
+            "The shared AI service is busy. Please try again shortly.",
+            null,
+            System.Net.HttpStatusCode.TooManyRequests
+        );
+    }
+
+    using var rateLease = aiRateLimiter.AttemptAcquire();
+    if (!rateLease.IsAcquired)
+    {
+        throw new HttpRequestException(
+            "The shared AI service has reached its hourly request limit. Please try again later.",
+            null,
+            System.Net.HttpStatusCode.TooManyRequests
         );
     }
 
@@ -169,41 +302,45 @@ async Task<T> AskAI<T>(
 
     // Both providers use the Chat Completions format.
 
-    request.Content = JsonContent.Create(new
+    var payload = new Dictionary<string, object>
     {
-        model,
-
-        messages = new object[]
+        ["model"] = model,
+        ["messages"] = new object[]
         {
-            new
-            {
-                role = "system",
-                content = instructions
-            },
-
-            new
-            {
-                role = "user",
-                content = input
-            }
+            new { role = "system", content = instructions },
+            new { role = "user", content = input }
         },
-
-        // Require structured JSON output
-
-        response_format = new
+        ["response_format"] = new
         {
             type = "json_schema",
-
             json_schema = new
             {
                 name = schemaName,
-
                 strict = true,
-
                 schema
             }
         }
-    });
+    };
+
+    // Only use the documented Adaption tuning fields, on the initial
+    // recipe draft. Gemini, image recognition and quality fallback are unchanged.
+    bool optimized = provider == "adaption" && fastRecipeDraft &&
+        recipeReasoningEffort != "default";
+    if (optimized)
+    {
+        payload["reasoning_effort"] = recipeReasoningEffort;
+        // Zero means no explicit output limit. A tight limit previously cut
+        // off reasoning/JSON and forced an unnecessary second model call.
+        if (recipeMaxTokens > 0)
+        {
+            payload["max_completion_tokens"] = multiDish
+                ? Math.Min(recipeMaxTokens * 2, 32768) : recipeMaxTokens;
+        }
+    }
+
+    string profile = optimized ? $"fast-{recipeReasoningEffort}" : "standard";
+    request.Content = JsonContent.Create(payload);
+    var timer = Stopwatch.StartNew();
 
     using var response = await client.SendAsync(
         request,
@@ -223,7 +360,7 @@ async Task<T> AskAI<T>(
                 "image format and API key.",
 
             401 or 403 =>
-                $"Check {keyName} and your model access.",
+                "The AI service could not authenticate. Please contact the website administrator.",
 
             404 =>
                 $"Check whether {model} is available " +
@@ -260,6 +397,9 @@ async Task<T> AskAI<T>(
     using var document = JsonDocument.Parse(body);
 
     var root = document.RootElement;
+
+    // Record provider-reported usage even when a returned draft fails validation.
+    LogTokenUsage(root, schemaName, timer.ElapsedMilliseconds, profile);
 
     if (!root.TryGetProperty(
         "choices",
@@ -339,7 +479,7 @@ static string AIError(Exception ex)
 {
     return ex switch
     {
-        TaskCanceledException =>
+        OperationCanceledException =>
             "AI request timed out. Please try again.",
 
         HttpRequestException error
@@ -411,6 +551,20 @@ static Validation Validate(
         "lard", "ghee"
     ];
 
+    // A conservative text check adds protection against ingredients that
+    // appear only in cooking or plating instructions. It is not a complete
+    // natural-language ingredient or allergy detector.
+    static bool Mentions(string text, string ingredient) =>
+        !string.IsNullOrWhiteSpace(ingredient) &&
+        Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(ingredient) +
+            @"(?:s|es)?(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    string[] commonUndeclaredAdditions =
+    [
+        "vinegar", "lemon juice", "lime juice", "soy sauce", "fish sauce",
+        "oyster sauce", "sesame oil", "olive oil", "butter", "honey", "sugar", "tofu"
+    ];
+
     foreach (var dish in candidate.Dishes)
     {
         if (string.IsNullOrWhiteSpace(dish.Name))
@@ -443,6 +597,23 @@ static Validation Validate(
             );
         }
 
+        string instructionText = string.Join(" ", dish.Steps.Append(dish.Upgrade));
+        string recipeText = string.Join(" ", dish.Name, dish.Description, dish.Pairing, instructionText);
+        foreach (var exclusion in excluded)
+        {
+            if (Mentions(recipeText, exclusion))
+                errors.Add($"Recipe text mentions excluded ingredient {exclusion}.");
+        }
+
+        foreach (var addition in commonUndeclaredAdditions)
+        {
+            if (Mentions(addition == "tofu" ? recipeText : instructionText, addition) &&
+                !dish.Ingredients.Any(item => Mentions(item.Name, addition)))
+            {
+                errors.Add($"Recipe text mentions undeclared {addition}. Remove it or list its exact available quantity.");
+            }
+        }
+
         foreach (var ingredient in dish.Ingredients)
         {
             string name = Clean(ingredient.Name);
@@ -457,7 +628,7 @@ static Validation Validate(
                     != ingredient.Quantity)
             {
                 errors.Add(
-                    $"Invalid quantity or unit for {name}."
+                    $"Invalid quantity or unit for {name}: received {ingredient.Quantity} {ingredient.Unit}. Quantities must be greater than zero, at most 100000, with at most three decimal places and a nonblank unit."
                 );
 
                 continue;
@@ -738,15 +909,16 @@ app.MapPost("/api/plan", async Task<IResult> (
 {
     if (string.IsNullOrWhiteSpace(apiKey))
     {
-        return Results.BadRequest(new
+        return Results.Json(new
         {
-            error = $"Configure {keyName} first."
-        });
+            error = "The shared AI service is temporarily unavailable. Please contact the website administrator."
+        }, statusCode: 503);
     }
 
     if (request.Ingredients == null ||
         request.Ingredients.Count is < 1 or > 60 ||
         request.People is < 1 or > 8 ||
+        request.OptionId is < 1 or > 3 ||
         request.Minutes is < 1 or > 180 ||
         request.Mode is not
             ("Strict" or "Flexible" or
@@ -822,18 +994,33 @@ app.MapPost("/api/plan", async Task<IResult> (
 
         REQUIREMENTS
 
-        1. Generate one plan per requested ID.
+        1. Generate exactly one concise plan for the requested ID.
+           Plan efficiently, checking the supplied quantities and constraints
+           once before answering. Return the complete structured recipe, not
+           an explanation of your reasoning.
+           Follow the supplied recipe direction without relaxing any constraint.
         2. Preserve the requested IDs.
         3. Every plan must use an available pantry ingredient.
         4. Use exact pantry names and measurement units.
         5. Quantities must be positive and contain no more
            than three decimal places.
-        6. Ingredient amounts are totals for all servings.
+        6. Ingredient amounts are totals for all servings. Every listed
+           quantity must actually be used. For example, if you poach two eggs
+           and use no other egg, list exactly two eggs, not three. Do not
+           add unused ingredients to increase pantry utilization.
         7. Never include excluded ingredients or derivatives.
         8. Respect dietary preferences.
         9. Never assume pantry staples exist.
-        10. Every ingredient used in cooking instructions
-            and plating must appear in the ingredient list.
+        10. Every ingredient mentioned in cooking instructions, optional
+            garnishes, flavor pairing, and plating must be listed with its
+            required quantity. Never suggest an unlisted condiment, vinegar,
+            garnish, side, or substitution; never mention an unavailable
+            ingredient even as a parenthetical alternative. Pairing describes
+            the flavors of the listed ingredients, not another dish to buy.
+            The title and description must describe the actual submitted dish
+            only: do not mention hypothetical substitutions or omitted foods
+            (for example tofu or egg alternatives not in the ingredients).
+            Use only quantities actually consumed or required for cooking.
         11. Strict Mode permits no additional ingredients.
         12. Flexible Mode permits up to two missing ingredient
             types, including quantity shortages.
@@ -848,7 +1035,8 @@ app.MapPost("/api/plan", async Task<IResult> (
         18. Otherwise provide exactly one dish per plan.
         19. Check combined quantities across dishes.
         20. Combined cooking times must respect the limit.
-        21. Provide three to seven concise cooking steps.
+        21. Provide three to seven concise cooking steps. Keep the
+            description, pairing and plating advice to one or two sentences each.
         22. Difficulty must be Easy, Medium or Hard.
         23. Explain flavor and texture combinations.
         24. Michelin Mode should provide achievable
@@ -863,11 +1051,47 @@ app.MapPost("/api/plan", async Task<IResult> (
         30. Never claim a recipe is medically allergy-safe.
         """;
 
+    // Menu-specific guidance: the inventory is one shared budget, never
+    // duplicated for each dish. Prefer a simple main/side partition.
+    if (request.Menu)
+    {
+        instructions += """
+
+            TWO-DISH MENU ALLOCATION (mandatory):
+            Return exactly one main and one complementary side for the same
+            servings. The pantry quantities are the total budget for BOTH dishes.
+            Allocate what each dish needs BEFORE drafting its ingredients.
+            Prefer distributing distinct ingredients between the main and side
+            instead of repeating all pantry items in each list.
+            For a shared ingredient, main quantity + side quantity must not
+            exceed the available amount in Strict or Rescue mode.
+            Omit unused ingredients from each list entirely; NEVER use quantity
+            0, a negative quantity, a fraction string, or an empty unit as a
+            placeholder. Every quantity is a positive JSON number with at most
+            three decimal places, using the original pantry unit exactly.
+            Keep the two dishes simple enough to meet the combined time limit.
+            If correcting a rejected menu, create a fresh, simpler allocation
+            that resolves the listed errors, rather than copying the rejected draft.
+            """;
+    }
+
     var accepted = new Dictionary<int, RecipeResult>();
 
     var trace = new List<TraceEntry>();
 
-    var pending = new List<int> { 1 };
+    // One independent request per option allows the browser to show
+    // verified recipes as soon as they finish, rather than one long AI call.
+    var pending = new List<int> { request.OptionId };
+    var recipeDirection = request.OptionId switch
+    {
+        2 => "A quick meal in a distinct dish format, such as an omelette, soup, skillet, or another practical alternative where the pantry and dietary constraints permit. Avoid a standard rice bowl when a suitable alternative exists.",
+        3 => "A creative restaurant-inspired dish with a distinct preparation and presentation, such as crisp rice cakes or a composed plate if the pantry permits. Do not merely rename a rice bowl.",
+        _ => "A practical best-fit meal prioritizing available ingredients and food waste reduction."
+    };
+
+    // Bound the entire generation and correction loop, not just each model call.
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    deadline.CancelAfter(TimeSpan.FromSeconds(recipeTimeoutSeconds));
 
     var corrections = new List<Correction>();
 
@@ -880,6 +1104,8 @@ app.MapPost("/api/plan", async Task<IResult> (
     int repaired = 0;
 
     string? warning = null;
+    bool forceStandard = false;
+    var optionTimer = Stopwatch.StartNew();
 
     // Initial generation plus two correction attempts
 
@@ -887,6 +1113,13 @@ app.MapPost("/api/plan", async Task<IResult> (
          attempt <= 3 && pending.Count > 0;
          attempt++)
     {
+        ct.ThrowIfCancellationRequested();
+        if (deadline.IsCancellationRequested)
+        {
+            warning = "This recipe option took too long to verify. Please try again.";
+            break;
+        }
+
         var data = new
         {
             pantry = request.Ingredients,
@@ -909,15 +1142,23 @@ app.MapPost("/api/plan", async Task<IResult> (
 
             requestedIds = pending,
 
+            recipeDirection,
+
             avoidRepeating = accepted.Values
                 .SelectMany(plan => plan.Dishes)
                 .Select(dish => dish.Name)
                 .ToArray(),
 
-            correctionFeedback = corrections
+            // A rejected menu's entire ingredient allocation can cause the
+            // model to copy invalid quantities. Give it just the exact errors.
+            correctionFeedback = request.Menu
+                ? (object)corrections.Select(c => new { c.Id, c.Errors }).ToArray()
+                : corrections
         };
 
         AiResponse generated;
+        bool fastDraft = provider == "adaption" && (request.Menu || attempt <= 2) &&
+            !forceStandard && recipeReasoningEffort != "default";
 
         try
         {
@@ -927,10 +1168,35 @@ app.MapPost("/api/plan", async Task<IResult> (
                 factory,
                 instructions,
                 JsonSerializer.Serialize(data, json),
-                recipeSchema,
+                RecipeSchema(request.Menu, enforceDishCount: fastDraft),
                 "michelin_recipes",
-                ct
+                deadline.Token,
+                fastRecipeDraft: fastDraft,
+                multiDish: request.Menu
             );
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (fastDraft && !deadline.IsCancellationRequested &&
+            (ex is JsonException ||
+             ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest }))
+        {
+            // The model may not support a particular reasoning level, or the
+            // optimized response may be incomplete. Use original settings next.
+            string fallbackReason = ex is HttpRequestException
+                ? "Adaption rejected the optimized request (HTTP 400)."
+                : ex.Message == "AI output was truncated."
+                    ? "The model reached its completion-token limit."
+                    : "The optimized draft returned incomplete or invalid structured output.";
+            forceStandard = true;
+            app.Logger.LogInformation("Fast recipe fallback | {Reason}", fallbackReason);
+            trace.Add(new TraceEntry(
+                attempt, request.OptionId, "Standard fallback",
+                fallbackReason + " Retrying with original model settings."
+            ));
+            continue;
         }
         catch (Exception ex)
         {
@@ -940,7 +1206,7 @@ app.MapPost("/api/plan", async Task<IResult> (
 
             trace.Add(new TraceEntry(
                 attempt,
-                0,
+                request.OptionId,
                 "Service unavailable",
                 warning
             ));
@@ -956,6 +1222,13 @@ app.MapPost("/api/plan", async Task<IResult> (
         {
             var draft = generated.Plans
                 .FirstOrDefault(plan => plan.Id == id);
+
+            // The model generates one candidate per independent request. The
+            // slot ID is bookkeeping; still validate every recipe field.
+            if (draft == null && pending.Count == 1 && generated.Plans.Count == 1)
+            {
+                draft = generated.Plans[0] with { Id = id };
+            }
 
             if (draft == null)
             {
@@ -1088,7 +1361,8 @@ app.MapPost("/api/plan", async Task<IResult> (
             repaired,
             accepted = accepted.Count,
             trace,
-            warning
+            warning,
+            elapsedMs = optionTimer.ElapsedMilliseconds
         }
     });
 });
@@ -1105,10 +1379,10 @@ app.MapPost("/api/scan", async Task<IResult> (
 {
     if (string.IsNullOrWhiteSpace(apiKey))
     {
-        return Results.BadRequest(new
+        return Results.Json(new
         {
-            error = $"Missing {keyName}."
-        });
+            error = "The shared AI service is temporarily unavailable. Please contact the website administrator."
+        }, statusCode: 503);
     }
 
     if (request.Image is not { Length: > 0 and < 6000000 }
@@ -1182,7 +1456,8 @@ app.MapPost("/api/scan", async Task<IResult> (
 
         return Results.Problem(
             AIError(ex),
-            statusCode: 502
+            statusCode: ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }
+                ? 429 : 502
         );
     }
 });
@@ -1450,6 +1725,50 @@ app.MapGet("/api/lab", () =>
         expectedRescue: 100
     );
 
+    Test(
+        "Reject undeclared vinegar in a plating instruction",
+        sample with { Menu = false },
+        new Candidate(1, [
+            MakeDish("Spinach", new FoodAmount("spinach", 50, "g"))
+                with { Upgrade = "Finish with a splash of vinegar." }
+        ]),
+        false,
+        "undeclared vinegar"
+    );
+
+    Test(
+        "Reject excluded ingredient mentioned only in steps",
+        sample with { Menu = false },
+        new Candidate(1, [
+            MakeDish("Spinach", new FoodAmount("spinach", 50, "g"))
+                with { Steps = ["Prepare spinach.", "Cook spinach.", "Garnish with peanuts."] }
+        ]),
+        false,
+        "excluded ingredient peanut"
+    );
+
+    Test(
+        "Reject a zero-quantity menu placeholder",
+        sample,
+        new Candidate(1, [
+            MakeDish("Main", new FoodAmount("spinach", 90, "g"), new FoodAmount("garlic", 0, "cloves")),
+            MakeDish("Side", new FoodAmount("spinach", 60, "g"))
+        ]),
+        false,
+        "received 0 cloves"
+    );
+
+    Test(
+        "Reject unlisted tofu in a vegan dish description",
+        sample with { Menu = false, Vegan = true },
+        new Candidate(1, [
+            MakeDish("Spinach", new FoodAmount("spinach", 50, "g"))
+                with { Description = "Serve spinach with a tofu topping." }
+        ]),
+        false,
+        "undeclared tofu"
+    );
+
     return Results.Ok(results);
 });
 
@@ -1475,7 +1794,8 @@ record PlanRequest(
     bool Menu,
     bool Michelin,
     string Cuisine,
-    string Custom
+    string Custom,
+    int OptionId = 1
 );
 
 record FoodAmount(
