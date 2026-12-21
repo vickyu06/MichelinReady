@@ -157,6 +157,19 @@ app.MapGet("/api/status", () => new
     configured = !string.IsNullOrWhiteSpace(apiKey)
 });
 
+// Only browser-safe Supabase configuration is exposed. No admin credentials.
+app.MapGet("/api/account-config", () =>
+{
+    var url = builder.Configuration["SUPABASE_URL"]?.Trim();
+    var key = builder.Configuration["SUPABASE_PUBLISHABLE_KEY"]?.Trim();
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+        uri.Scheme != "https" || !uri.Host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase) ||
+        string.IsNullOrEmpty(key) || !key.StartsWith("sb_publishable_", StringComparison.Ordinal))
+        return Results.Ok(new { configured = false });
+
+    return Results.Ok(new { configured = true, url = uri.GetLeftPart(UriPartial.Authority), publishableKey = key });
+});
+
 // =====================================================
 // STRUCTURED AI RESPONSE SCHEMAS
 // =====================================================

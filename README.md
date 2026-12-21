@@ -86,3 +86,49 @@ Check the server's `AI TOKEN USAGE` logs for profile, duration, output and reaso
 - `POST /api/plan`: generate and validate one recipe plan (optional `optionId`: 1–3)
 - `POST /api/scan`: identify ingredients from a photo
 - `GET /api/lab`: deterministic constraint validation tests
+
+## Optional Supabase user accounts (Google sign-in)
+
+Guests still use browser-local storage. To enable optional account sign-in and
+cross-device pantry/cooking-history sync:
+
+1. Create a Supabase project with Data API enabled. In SQL Editor run
+   `supabase/kitchen_state.sql`, then `supabase/kitchen_library.sql`. This creates
+   one private kitchen record per user with explicit authenticated-only grants,
+   ownership policies, preferences and saved recipes. For an existing setup,
+   only run the additive library migration before updating the frontend; it
+   preserves existing records.
+2. In Authentication → URL Configuration, set the Site URL to the public Render
+   URL (including a trailing slash) and allow the exact production and local
+   root redirect URLs, e.g. `https://michelinready.onrender.com/` and
+   `http://localhost:5236/`.
+3. Enable Google in Authentication → Sign In / Providers. Create a Web OAuth
+   client in Google Auth Platform; add both site origins and the Supabase
+   callback URL displayed by the Google provider. Enter the Google client ID
+   and secret into Supabase only. Publish the Google consent configuration or
+   add the test users before testing.
+4. Configure the following ASP.NET settings locally using `dotnet user-secrets
+   set NAME VALUE --project MichelinReady.Web`, and add the same environment
+   variables to Render before redeployment:
+   - `SUPABASE_URL` — the project's HTTPS URL.
+   - `SUPABASE_PUBLISHABLE_KEY` — the browser-safe key beginning with
+     `sb_publishable_`. Never use a secret/service-role key here.
+5. Sign in and confirm a guest import explicitly if desired. Add an ingredient
+   and wait for "kitchen synced". Sign in as the same account in another browser
+   and check the data. Sign out and verify the original guest data is separate.
+   Test with a *different* account and verify its kitchen is empty and it cannot
+   read or modify another account's record through the Data API.
+
+The existing AI endpoints and validation are unaffected. The browser uses the
+pinned Supabase JS SDK from a CDN only when configured. Sync occurs on account
+load and after edits, not in realtime; concurrent writes use an optimistic
+version check. If there is a conflict, unsaved edits remain on the page until
+the user discards them and signs in again. A failed save is reported and can
+be retried before leaving. Account synchronization stores pantry, completed-meal history, saved recipes
+and meal preferences. New history entries include the full historical recipe.
+Existing history entries without the full recipe remain readable. The cookbook
+does not start cooking against stale validation; it displays the original
+recipe and asks users to check their current pantry and dietary needs.
+Existing vegan selection is retained; other dietary notes are saved as AI
+preferences, not hard allergen guarantees. Personalized AI recommendations are
+not implemented in this version.

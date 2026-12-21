@@ -1480,3 +1480,43 @@ footer p {
         animation: none;
     }
 }
+/* Optional account and sync controls */
+.account-button {
+    background: #ffffff12;
+    border: 1px solid #ffffff45;
+    color: white;
+    white-space: nowrap;
+}
+.account-button:hover:not(:disabled) { background: #ffffff25; }
+.account-name {
+    max-width: 185px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    color: #ebd096;
+}
+.account-status-bar {
+    max-width: 1200px;
+    margin: auto;
+    padding: 9px 28px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 13px;
+    color: #d6e2d9;
+}
+.account-status-bar .account-button { padding: 5px 12px; }
+
+/* Personal recipe archive */
+.saved-recipe-card {
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+}
+.saved-recipe-card .heading-row { align-items: center; }
+.saved-recipe-details { margin-top: 10px; }
+.saved-dish { padding: 12px 0; }
+.saved-dish li { margin-bottom: 5px; line-height: 1.5; }
+.save-recipe[aria-pressed="true"] { color: var(--green); background: var(--green-light); }
+.recipe-footer-bar .save-recipe { flex-shrink: 0; }
