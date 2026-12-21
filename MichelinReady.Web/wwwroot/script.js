@@ -233,10 +233,8 @@ function addIngredient(name, quantity, unit) {
     name = clean(name);
 
     if (!name || name.length > 80) {
-
         $("pantryMessage").textContent =
             "Enter a valid ingredient name.";
-
         return false;
     }
 
@@ -247,7 +245,6 @@ function addIngredient(name, quantity, unit) {
 
         $("pantryMessage").textContent =
             "Enter a quantity with up to 3 decimal places.";
-
         return false;
     }
 
@@ -258,25 +255,14 @@ function addIngredient(name, quantity, unit) {
     if (existing) {
 
         if (existing.unit !== unit) {
-
             $("pantryMessage").textContent =
-                "This ingredient already uses another unit. " +
-                "Edit the existing card.";
-
-            return false;
-        }
-
-        if (!confirm(
-            `${name} already exists. Combine quantities?`
-        )) {
+                `"${name}" is already listed in ${existing.unit}. Adjust its card directly.`;
             return false;
         }
 
         if (existing.quantity + quantity > 100000) {
-
             $("pantryMessage").textContent =
                 "Combined quantity is too large.";
-
             return false;
         }
 
@@ -284,13 +270,18 @@ function addIngredient(name, quantity, unit) {
             existing.quantity + quantity
         );
 
+        refresh();
+
+        $("pantryMessage").textContent =
+            `Updated ${name} to ${existing.quantity} ${existing.unit}.`;
+
+        return true;
+
     } else {
 
         if (pantry.length >= 60) {
-
             $("pantryMessage").textContent =
-                "Maximum 60 ingredients.";
-
+                "Maximum 60 ingredients reached.";
             return false;
         }
 
@@ -368,15 +359,9 @@ function renderPantry() {
     if (!pantry.length) {
 
         $("ingredients").innerHTML = `
-
             <div class="empty">
-
-                <h3>🧺 Your pantry is empty</h3>
-
-                <p>
-                    Add an ingredient or scan a photograph.
-                </p>
-
+                <h3>Nothing on the counter yet</h3>
+                <p>Add ingredients above, scan a photo, or load the sample fridge to test.</p>
             </div>
         `;
 
@@ -390,159 +375,143 @@ function renderPantry() {
         card.className = "ingredient";
 
         if (item.condition === "first") {
-
             card.classList.add("priority");
         }
 
         if (item.condition === "exclude") {
-
             card.classList.add("excluded");
         }
 
         card.innerHTML = `
+            <div class="ingredient-top">
+                <div class="name-slot">
+                    <button class="ingredient-name-btn" type="button" title="Click to rename">
+                        ${escapeHtml(item.name)}
+                    </button>
+                    ${item.unconfirmed ? `<span class="unconfirmed-tag">check qty</span>` : ""}
+                </div>
 
-            <button class="remove"
-                    aria-label="Remove ingredient">
-                ×
-            </button>
+                <button class="remove" type="button" aria-label="Remove ingredient">
+                    ×
+                </button>
+            </div>
 
-            <strong>
-                ${escapeHtml(item.name)}
-            </strong>
+            <div class="ingredient-amount">
+                <input
+                    type="number"
+                    class="qty"
+                    min="0"
+                    max="100000"
+                    step="0.001"
+                    aria-label="Available quantity"
+                    value="${escapeHtml(item.quantity)}">
 
-            <button class="edit-name" type="button">
-                Edit name
-            </button>
+                <select class="unit" aria-label="Unit">
+                    ${units.map(unit => `
+                        <option value="${unit}" ${unit === item.unit ? "selected" : ""}>
+                            ${unit}
+                        </option>
+                    `).join("")}
+                </select>
+            </div>
 
-            <input
-                type="number"
-                class="qty"
-                min="0"
-                max="100000"
-                step="0.001"
-                aria-label="Available quantity"
-                value="${escapeHtml(item.quantity)}">
-
-            <select class="unit" aria-label="Unit">
-
-                ${units.map(unit => `
-
-                    <option
-                        value="${unit}"
-                        ${unit === item.unit
-                ? "selected"
-                : ""}>
-
-                        ${unit}
-
-                    </option>
-
-                `).join("")}
-
-            </select>
-
-            <select class="condition"
-                    aria-label="Ingredient condition">
-
-                <option value="normal">
+            <div class="condition-pills" role="group" aria-label="Ingredient priority">
+                <button type="button" data-cond="normal" class="${item.condition === "normal" ? "active" : ""}">
                     Normal
-                </option>
-
-                <option value="first">
-                    🌱 Use first
-                </option>
-
-                <option value="exclude">
+                </button>
+                <button type="button" data-cond="first" class="${item.condition === "first" ? "active" : ""}">
+                    Use soon
+                </button>
+                <button type="button" data-cond="exclude" class="${item.condition === "exclude" ? "active" : ""}">
                     Exclude
-                </option>
-
-            </select>
+                </button>
+            </div>
         `;
 
-        card.querySelector(".condition").value =
-            item.condition;
+        // Inline click-to-rename (replaces browser prompt/alert)
+        card.querySelector(".ingredient-name-btn").onclick = () => {
 
-        // Edit ingredient name
+            const slot = card.querySelector(".name-slot");
+            const input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = 80;
+            input.value = item.name;
+            input.className = "inline-name-input";
 
-        card.querySelector(".edit-name").onclick = () => {
+            slot.replaceWith(input);
+            input.focus();
+            input.select();
 
-            const entered = prompt(
-                "Correct the ingredient name:",
-                item.name
-            );
+            const commit = () => {
+                const newName = clean(input.value);
 
-            if (entered === null) return;
+                if (!newName || newName.length > 80) {
+                    renderPantry();
+                    return;
+                }
 
-            const newName = clean(entered);
-
-            if (!newName || newName.length > 80) {
-
-                alert("Enter a valid ingredient name.");
-
-                return;
-            }
-
-            const duplicate = pantry.some(
-                (other, otherIndex) =>
-                    otherIndex !== index &&
-                    clean(other.name) === newName
-            );
-
-            if (duplicate) {
-
-                alert(
-                    "This ingredient already exists. " +
-                    "Combine the quantities manually."
+                const duplicate = pantry.some(
+                    (other, otherIndex) =>
+                        otherIndex !== index &&
+                        clean(other.name) === newName
                 );
 
-                return;
-            }
+                if (duplicate) {
+                    $("pantryMessage").textContent =
+                        `"${newName}" is already in your pantry.`;
+                    renderPantry();
+                    return;
+                }
 
-            item.name = newName;
+                item.name = newName;
+                delete item.unconfirmed;
+                refresh();
+            };
 
-            refresh();
+            input.onkeydown = e => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    input.blur();
+                } else if (e.key === "Escape") {
+                    renderPantry();
+                }
+            };
+
+            input.onblur = commit;
         };
 
         // Remove ingredient
-
         card.querySelector(".remove").onclick = () => {
-
             pantry.splice(index, 1);
-
             refresh();
         };
 
         // Change quantity
-
         card.querySelector(".qty").oninput = event => {
-
             item.quantity = Number(event.target.value);
-
+            if (item.unconfirmed) {
+                delete item.unconfirmed;
+                const tag = card.querySelector(".unconfirmed-tag");
+                if (tag) tag.remove();
+            }
             save();
-
             invalidate();
         };
 
         // Change measurement unit
-
         card.querySelector(".unit").onchange = event => {
-
             item.unit = event.target.value;
-
             save();
-
             invalidate();
         };
 
-        // Change ingredient condition
-
-        card.querySelector(".condition")
-            .onchange = event => {
-
-                item.condition = event.target.value;
-
+        // 3-way status pill toggle
+        card.querySelectorAll(".condition-pills button").forEach(btn => {
+            btn.onclick = () => {
+                item.condition = btn.dataset.cond;
                 refresh();
             };
+        });
 
         $("ingredients").appendChild(card);
     });
@@ -554,124 +523,41 @@ function renderPantry() {
 
 $("demo").onclick = () => {
 
-    if (pantry.length &&
-        !confirm("Replace the current pantry with demo data?")) {
-
-        return;
-    }
-
     pantry = [
-
-        {
-            name: "spinach",
-            quantity: 150,
-            unit: "g",
-            condition: "first"
-        },
-
-        {
-            name: "mushroom",
-            quantity: 200,
-            unit: "g",
-            condition: "first"
-        },
-
-        {
-            name: "tomato",
-            quantity: 2,
-            unit: "pieces",
-            condition: "first"
-        },
-
-        {
-            name: "cooked rice",
-            quantity: 400,
-            unit: "g",
-            condition: "normal"
-        },
-
-        {
-            name: "egg",
-            quantity: 3,
-            unit: "pieces",
-            condition: "normal"
-        },
-
-        {
-            name: "garlic",
-            quantity: 4,
-            unit: "cloves",
-            condition: "normal"
-        },
-
-        {
-            name: "cooking oil",
-            quantity: 3,
-            unit: "tbsp",
-            condition: "normal"
-        },
-
-        {
-            name: "salt",
-            quantity: 2,
-            unit: "tsp",
-            condition: "normal"
-        },
-
-        {
-            name: "black pepper",
-            quantity: 1,
-            unit: "tsp",
-            condition: "normal"
-        },
-
-        {
-            name: "water",
-            quantity: 500,
-            unit: "ml",
-            condition: "normal"
-        }
+        { name: "spinach", quantity: 150, unit: "g", condition: "first" },
+        { name: "mushroom", quantity: 200, unit: "g", condition: "first" },
+        { name: "tomato", quantity: 2, unit: "pieces", condition: "first" },
+        { name: "cooked rice", quantity: 400, unit: "g", condition: "normal" },
+        { name: "egg", quantity: 3, unit: "pieces", condition: "normal" },
+        { name: "garlic", quantity: 4, unit: "cloves", condition: "normal" },
+        { name: "cooking oil", quantity: 3, unit: "tbsp", condition: "normal" },
+        { name: "salt", quantity: 2, unit: "tsp", condition: "normal" },
+        { name: "black pepper", quantity: 1, unit: "tsp", condition: "normal" },
+        { name: "water", quantity: 500, unit: "ml", condition: "normal" }
     ];
 
     $("mode").value = "Rescue";
-
     $("people").value = 2;
-
     $("minutes").value = 45;
-
     $("michelin").checked = true;
-
     $("vegan").checked = false;
-
     $("menu").checked = false;
-
     $("custom").value = "";
-
     $("cuisine").value = "Any";
 
     refresh();
-
     updateMode();
 
     $("pantryMessage").textContent =
-        "Demo pantry loaded. Three priority ingredients.";
+        "Sample fridge loaded — 3 perishable items flagged Use soon.";
 };
 
 $("clear").onclick = () => {
-
-    if (pantry.length &&
-        !confirm("Clear your pantry?")) {
-
-        return;
-    }
-
+    if (!pantry.length) return;
     pantry = [];
-
     refresh();
-
     $("scanStatus").textContent = "";
-
-    $("pantryMessage").textContent = "";
+    $("pantryMessage").textContent = "Inventory cleared.";
 };
 
 // =====================================================
@@ -681,23 +567,14 @@ $("clear").onclick = () => {
 function updateMode() {
 
     const descriptions = {
-
         Strict:
-            "Use only confirmed pantry ingredients. " +
-            "No additional shopping is permitted.",
-
+            "Cooks strictly with what’s on hand — zero extra store trips.",
         Flexible:
-            "Allow up to two missing ingredient types, " +
-            "including insufficient quantities.",
-
+            "Allows up to 2 extra ingredients if your shelf is missing a bridge item.",
         Discovery:
-            "Explore creative recipes with additional " +
-            "ingredients and a calculated shopping list.",
-
+            "Explores broader restaurant ideas and calculates an exact buy-list delta.",
         Rescue:
-            "🌱 Prioritize ingredients marked Use first. " +
-            "Recipes are ranked by the percentage of " +
-            "priority ingredients used. No extra shopping."
+            "Ranks meals by how much of your 'Use soon' produce gets cooked tonight. Zero shopping."
     };
 
     $("modeInfo").textContent =
@@ -714,11 +591,8 @@ function updateMode() {
     "cuisine",
     "custom"
 ].forEach(id => {
-
     $(id).addEventListener("input", () => {
-
         invalidate();
-
         updateMode();
     });
 });
@@ -738,8 +612,7 @@ async function generate() {
         item.condition !== "exclude")) {
 
         $("status").textContent =
-            "Please enter at least one available ingredient.";
-
+            "Add at least one available ingredient with a quantity above 0.";
         return;
     }
 
@@ -750,8 +623,7 @@ async function generate() {
         item.quantity !== round(item.quantity))) {
 
         $("status").textContent =
-            "Check your ingredient quantities.";
-
+            "Check your ingredient quantities (up to 3 decimal places).";
         return;
     }
 
@@ -761,8 +633,7 @@ async function generate() {
             item.condition === "first")) {
 
         $("status").textContent =
-            "Mark at least one ingredient as Use first.";
-
+            "Flag at least one perishable item as 'Use soon' for Waste Rescue mode.";
         return;
     }
 
@@ -773,29 +644,19 @@ async function generate() {
         people > 8) {
 
         $("status").textContent =
-            "Select between 1 and 8 servings.";
-
+            "Choose between 1 and 8 servings.";
         return;
     }
 
     const request = {
-
         ingredients: pantry,
-
         people,
-
         minutes: Number($("minutes").value),
-
         mode: $("mode").value,
-
         vegan: $("vegan").checked,
-
         menu: $("menu").checked,
-
         michelin: $("michelin").checked,
-
         cuisine: $("cuisine").value,
-
         custom: $("custom").value
     };
 
@@ -804,54 +665,39 @@ async function generate() {
     const currentRevision = revision;
 
     $("generate").disabled = true;
-
-    $("generate").textContent =
-        "Your AI chef is working...";
+    $("generate").textContent = "Planning menu & verifying quantities...";
 
     $("results").innerHTML = `
-
         <div class="loading">
-
             <div class="spinner"></div>
-
-            <h2>Creating your meal</h2>
-
+            <h2>Drafting tonight’s menu</h2>
             <p class="muted">
-
-                Generating recipes and checking quantities.
-                Invalid recipes may be revised automatically.
-
+                Cross-checking quantities, exclusions, and perishable rescue targets.
             </p>
-
         </div>
     `;
 
     try {
 
-        const data = await api(
-            "/api/plan",
-            request
-        );
+        const data = await api("/api/plan", request);
 
         totalRecipeRequests += data.report.aiCalls;
 
         $("apiUsage").textContent =
-            "Recipe generation requests this session: " +
-            totalRecipeRequests;
+            `Session requests: ${totalRecipeRequests}`;
 
         if (currentRevision !== revision) return;
 
         plans = data.plans;
 
         renderReport(data.report);
-
         renderResults();
 
         $("status").textContent =
             data.report.warning ||
-            `${plans.length} validated recommendations.`;
+            `${plans.length} verified option${plans.length === 1 ? "" : "s"} ready.`;
 
-        $("report").scrollIntoView({
+        $("results").scrollIntoView({
             behavior: "smooth"
         });
 
@@ -860,16 +706,49 @@ async function generate() {
         if (currentRevision !== revision) return;
 
         $("results").innerHTML = "";
-
         $("status").textContent = error.message;
 
     } finally {
 
         $("generate").disabled = false;
-
-        $("generate").textContent =
-            "Confirm & Cook →";
+        $("generate").textContent = "Plan tonight’s meal →";
     }
+}
+
+// =====================================================
+// CULINARY TECHNIQUE TOOLTIPS (SKILL-LEVEL CARDS)
+// =====================================================
+
+const techniqueGlossary = {
+    deglaze: "Add liquid to a hot pan to dissolve browned flavor bits stuck to the bottom.",
+    emulsify: "Whisk fat and water-based liquid rapidly until they bind into a glossy, unified sauce.",
+    baste: "Spoon hot fat or pan juices repeatedly over food to keep it moist and golden.",
+    sear: "Cook over high heat without moving until a deep brown, flavorful crust forms.",
+    reduce: "Simmer uncovered to evaporate water and concentrate flavor and thickness.",
+    chiffonade: "Stack leafy herbs or greens, roll tightly, and slice into delicate ribbons.",
+    julienne: "Cut vegetables into uniform, thin matchstick strips for even cooking.",
+    blanch: "Boil briefly, then plunge into cold water to lock in bright color and crisp texture.",
+    fold: "Gently turn ingredients over one another with a spatula to preserve trapped air.",
+    temper: "Warm delicate ingredients (like eggs) gradually with hot liquid so they don't curdle.",
+    simmer: "Cook gently just below a boil, with small steady bubbles breaking the surface."
+};
+
+const techniqueRegex = new RegExp(
+    `\\b(${Object.keys(techniqueGlossary).join("|")})(s|ed|ing)?\\b`,
+    "gi"
+);
+
+function formatCulinaryText(rawText) {
+    const safe = escapeHtml(rawText);
+    const seen = new Set();
+
+    return safe.replace(techniqueRegex, (match, root) => {
+        const key = root.toLowerCase();
+        if (seen.has(key)) return match;
+        seen.add(key);
+        const tip = escapeHtml(techniqueGlossary[key]);
+        return `<dfn class="tech-term" data-tip="${tip}">${match}</dfn>`;
+    });
 }
 
 // =====================================================
@@ -881,29 +760,18 @@ function renderReport(report) {
     $("report").hidden = false;
 
     const values = [
-
-        ["🧠", report.aiCalls, "AI requests"],
-
-        ["🔍", report.rejectedDrafts, "Rejected drafts"],
-
-        ["🛠️", report.repaired, "Corrected recipes"],
-
-        ["✅", report.accepted, "Validated recipes"]
+        [report.aiCalls, "Model passes"],
+        [report.rejectedDrafts, "Filtered drafts"],
+        [report.repaired, "Auto-repaired"],
+        [report.accepted, "Passed checks"]
     ];
 
     $("reportStats").innerHTML =
-        values.map(([icon, value, label]) => `
-
+        values.map(([value, label]) => `
             <div class="stat">
-
-                <span>${icon}</span>
-
-                <strong>${value}</strong>
-
                 <small>${label}</small>
-
+                <strong>${value}</strong>
             </div>
-
         `).join("");
 
     $("trace").innerHTML =
@@ -914,30 +782,13 @@ function renderReport(report) {
                 entry.status === "Corrected";
 
             return `
-
                 <div class="trace-row">
-
                     <strong class="${success ? "good" : "bad"}">
-
-                        Attempt ${entry.attempt}
-
-                        ${entry.id
-                    ? ` · Recipe ${entry.id}`
-                    : ""}
-
-                        · ${escapeHtml(entry.status)}
-
+                        Pass ${entry.attempt}${entry.id ? ` · Draft ${entry.id}` : ""} · ${escapeHtml(entry.status)}
                     </strong>
-
-                    <p>
-
-                        ${escapeHtml(entry.message)}
-
-                    </p>
-
+                    <p>${escapeHtml(entry.message)}</p>
                 </div>
             `;
-
         }).join("");
 }
 
@@ -947,22 +798,28 @@ function renderReport(report) {
 
 function ingredientList(items) {
 
+    const prioritySet = new Set(
+        pantry
+            .filter(p => p.condition === "first")
+            .map(p => clean(p.name))
+    );
+
     return `
-
-        <ul>
-
-            ${items.map(item => `
-
-                <li>
-
-                    ${escapeHtml(item.quantity)}
-                    ${escapeHtml(item.unit)}
-                    ${escapeHtml(item.name)}
-
-                </li>
-
-            `).join("")}
-
+        <ul class="cookbook-ingredients">
+            ${items.map(item => {
+        const isRescued = prioritySet.has(clean(item.name));
+        return `
+                    <li>
+                        <span class="ing-name">
+                            ${escapeHtml(item.name)}
+                            ${isRescued ? `<span class="rescue-dot" title="Rescues a 'Use soon' item"></span>` : ""}
+                        </span>
+                        <span class="ing-qty">
+                            ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}
+                        </span>
+                    </li>
+                `;
+    }).join("")}
         </ul>
     `;
 }
@@ -976,48 +833,25 @@ function utilizationHtml(plan) {
     if (!plan.utilization.length) return "";
 
     return `
-
         <div class="rescue">
+            <div class="rescue-header">
+                <strong>${plan.rescueScore}% perishable rescue rate</strong>
+                <small>Share of "Use soon" items cooked in this meal</small>
+            </div>
 
-            <strong>
-
-                🌱 ${plan.rescueScore}%
-                priority ingredient utilization
-
-            </strong>
-
-            <p>
-                Estimated use if you complete this meal.
-            </p>
-
-            ${plan.utilization.map(item => `
-
-                <div>
-
-                    <small>
-
-                        ${escapeHtml(item.name)}
-
-                        · ${item.used} /
-                        ${item.available}
-
-                        ${escapeHtml(item.unit)}
-
-                        (${item.percentage}%)
-
-                    </small>
-
-                    <div class="progress">
-
-                        <div style="width:${item.percentage}%">
+            <div class="rescue-grid">
+                ${plan.utilization.map(item => `
+                    <div class="rescue-item">
+                        <small>
+                            <span>${escapeHtml(item.name)}</span>
+                            <span>${item.used}/${item.available} ${escapeHtml(item.unit)} (${item.percentage}%)</span>
+                        </small>
+                        <div class="progress">
+                            <div style="width:${item.percentage}%"></div>
                         </div>
-
                     </div>
-
-                </div>
-
-            `).join("")}
-
+                `).join("")}
+            </div>
         </div>
     `;
 }
@@ -1031,185 +865,139 @@ function renderResults() {
     if (!plans.length) {
 
         $("results").innerHTML = `
-
             <div class="panel">
-
-                <h2>No validated recipes available</h2>
-
-                <p>
-                    Review the AI report above.
-                    Try adding ingredients, increasing your
-                    cooking time or changing the mode.
+                <h2>No recipes matched every constraint</h2>
+                <p class="muted">
+                    Try adding another staple, relaxing your max cooking time, or switching from Strict to Flexible mode.
                 </p>
-
-                <button id="retry" class="secondary">
-                    Generate again
+                <button id="retry" class="secondary" type="button">
+                    Try again
                 </button>
-
             </div>
         `;
 
         $("retry").onclick = generate;
-
         return;
     }
 
     $("results").innerHTML = `
-
-        <p class="eyebrow">STEP 03</p>
-
-        <h2>Recommended for your kitchen</h2>
+        <div class="results-header">
+            <div>
+                <p class="eyebrow">03 / Verified Recommendations</p>
+                <h2>Recommended for tonight</h2>
+            </div>
+            <button id="regenerateTop" class="secondary" type="button">
+                ↻ Draft alternatives
+            </button>
+        </div>
     `;
+
+    $("regenerateTop").onclick = generate;
+
+    const servingsCount = Number($("people").value);
+    const servingsLabel = `${servingsCount} ${servingsCount === 1 ? "serving" : "servings"}`;
 
     plans.forEach((plan, index) => {
 
         const card = document.createElement("article");
-
         card.className = "recipe-card";
 
+        const dishCount = plan.dishes.length;
+        const dishLabel = dishCount === 1 ? "1 dish" : `${dishCount} courses`;
+
         const details = plan.dishes.map(dish => `
-
             <div class="recipe-section">
+                <div class="dish-header">
+                    <h3>${escapeHtml(dish.name)}</h3>
+                    <span class="badge">${escapeHtml(dish.difficulty)}</span>
+                </div>
 
-                <h3>${escapeHtml(dish.name)}</h3>
-
-                <span class="badge">
-
-                    ${escapeHtml(dish.difficulty)}
-
-                </span>
-
-                <p>
+                <p class="dish-description">
                     ${escapeHtml(dish.description)}
                 </p>
 
-                <h4>Ingredients</h4>
-
-                ${ingredientList(dish.ingredients)}
-
-                <div class="flavor">
-
-                    <strong>Why these flavors work</strong>
-
-                    <p>
-                        ${escapeHtml(dish.pairing)}
-                    </p>
-
-                </div>
-
-                ${$("michelin").checked ? `
-
-                    <div class="upgrade">
-
-                        <strong>✨ Michelin Mode</strong>
-
-                        <p>
-                            ${escapeHtml(dish.upgrade)}
-                        </p>
-
+                <div class="dish-columns">
+                    <div>
+                        <h4 class="dish-col-title">Ingredients</h4>
+                        ${ingredientList(dish.ingredients)}
                     </div>
 
-                ` : ""}
+                    <div>
+                        <div class="flavor-note">
+                            <strong>Flavor &amp; balance</strong>
+                            <p>${escapeHtml(dish.pairing)}</p>
+                        </div>
 
-                <details>
+                        ${$("michelin").checked && dish.upgrade ? `
+                            <div class="upgrade">
+                                <strong>Chef’s technique &amp; plating</strong>
+                                <p>${formatCulinaryText(dish.upgrade)}</p>
+                            </div>
+                        ` : ""}
 
-                    <summary>
-                        Preview cooking instructions
-                    </summary>
-
-                    <ol>
-
-                        ${dish.steps.map(step =>
-            `<li>${escapeHtml(step)}</li>`
+                        <details>
+                            <summary>Preview method (${dish.steps.length} steps)</summary>
+                            <ol>
+                                ${dish.steps.map(step =>
+            `<li>${formatCulinaryText(step)}</li>`
         ).join("")}
-
-                    </ol>
-
-                </details>
-
+                            </ol>
+                        </details>
+                    </div>
+                </div>
             </div>
-
         `).join("");
 
         card.innerHTML = `
+            <div class="recipe-meta-bar">
+                <div class="recipe-meta-left">
+                    <span class="badge">${plan.match}% in pantry</span>
+                    <span>${plan.minutes} min</span>
+                    <span>·</span>
+                    <span>${servingsLabel}</span>
+                    <span>·</span>
+                    <span>${dishLabel}</span>
+                </div>
 
-            <div class="heading-row">
-
-                <span class="badge">
-
-                    ${plan.match}% ingredient type match
-
-                </span>
-
-                ${index === 0
-                ? `<strong class="good">
-                           ★ Highest ranked
-                       </strong>`
-                : ""
-            }
-
+                ${index === 0 ? `<span class="rank-tag">Best fit</span>` : ""}
             </div>
 
-            <p class="muted">
-
-                ⏱ ${plan.minutes} minutes
-
-                · 👥 ${Number($("people").value)} servings
-
-                · 🍽️ ${plan.dishes.length} dish(es)
-
+            <p class="recipe-rationale">
+                ${escapeHtml(plan.explanation)}
             </p>
-
-            <div class="info-box">
-
-                <strong>Why we recommend this</strong>
-
-                <p>${escapeHtml(plan.explanation)}</p>
-
-            </div>
 
             ${utilizationHtml(plan)}
 
             ${details}
 
-            <div class="recipe-section">
-
-                <h4>Total ingredients required</h4>
-
-                ${ingredientList(plan.need)}
-
-            </div>
+            ${plan.dishes.length > 1 ? `
+                <div class="recipe-section">
+                    <h4 class="dish-col-title">Combined menu quantities</h4>
+                    ${ingredientList(plan.need)}
+                </div>
+            ` : ""}
 
             ${plan.buy.length ? `
-
-                <div class="upgrade">
-
-                    <strong>🛒 Additional ingredients</strong>
-
+                <div class="shopping-delta">
+                    <strong>Shopping delta (missing quantities)</strong>
                     ${ingredientList(plan.buy)}
-
-                    <button class="secondary copy">
-                        Copy shopping list
+                    <button class="secondary copy" type="button" style="margin-top: 10px;">
+                        Copy buy-list
                     </button>
-
                 </div>
+            ` : ""}
 
-            ` : `
+            <div class="recipe-footer-bar">
+                <span class="${plan.buy.length ? "muted" : "good"}">
+                    ${plan.buy.length
+                ? `${plan.buy.length} extra item${plan.buy.length === 1 ? "" : "s"} needed before cooking`
+                : "✓ Every quantity is covered by your current inventory"}
+                </span>
 
-                <p class="good">
-                    ✓ All required quantities are available.
-                </p>
-
-            `}
-
-            <button class="primary start">
-
-                ${plan.buy.length
-                ? "Review shopping requirements"
-                : "Start cooking →"
-            }
-
-            </button>
+                <button class="primary start" type="button">
+                    ${plan.buy.length ? "Review & cook →" : "Start cooking →"}
+                </button>
+            </div>
         `;
 
         card.querySelector(".start").onclick =
@@ -1218,50 +1006,34 @@ function renderResults() {
         const copyButton = card.querySelector(".copy");
 
         if (copyButton) {
-
             copyButton.onclick = async () => {
-
                 const text = plan.buy.map(item =>
-
-                    `${item.name}: ` +
-                    `${item.quantity} ${item.unit}`
-
+                    `${item.name}: ${item.quantity} ${item.unit}`
                 ).join("\n");
 
                 try {
-
                     await navigator.clipboard.writeText(text);
-
-                    copyButton.textContent =
-                        "✓ Shopping list copied";
-
+                    copyButton.textContent = "✓ Copied to clipboard";
                 } catch {
-
-                    prompt(
-                        "Copy your shopping list:",
-                        text
-                    );
+                    copyButton.textContent = "Clipboard unavailable";
                 }
             };
         }
 
         $("results").appendChild(card);
     });
-
-    const again = document.createElement("button");
-
-    again.textContent = "↻ Generate new recipes";
-
-    again.className = "secondary";
-
-    again.onclick = generate;
-
-    $("results").appendChild(again);
 }
 
 // =====================================================
 // COOKING ASSISTANT
 // =====================================================
+
+function extractMinutes(stepText) {
+    const match = stepText.match(/\b(\d{1,3})\s*(?:-\s*(\d{1,3})\s*)?(?:min|mins|minute|minutes)\b/i);
+    if (!match) return null;
+    const mins = Number(match[2] || match[1]);
+    return mins >= 1 && mins <= 180 ? mins : null;
+}
 
 function startCooking(index) {
 
@@ -1270,34 +1042,23 @@ function startCooking(index) {
     activePlan = plans[index];
 
     $("cooking").hidden = false;
+    $("cookingMessage").textContent = "";
 
     $("cookingTitle").textContent =
-        activePlan.dishes
-            .map(dish => dish.name)
-            .join(" + ");
+        activePlan.dishes.map(dish => dish.name).join(" + ");
 
     $("steps").innerHTML = "";
 
     if (activePlan.buy.length) {
 
         $("steps").innerHTML += `
-
-            <div class="upgrade">
-
-                <h3>Shopping required</h3>
-
+            <div class="shopping-delta">
+                <strong>Missing ingredients check</strong>
                 ${ingredientList(activePlan.buy)}
-
-                <label>
-
-                    <input type="checkbox"
-                           id="purchased">
-
-                    I have obtained the missing
-                    quantities listed above.
-
+                <label style="display:flex; align-items:center; gap:8px; margin-top:12px; cursor:pointer;">
+                    <input type="checkbox" id="purchased">
+                    <span>I picked up these extra quantities</span>
                 </label>
-
             </div>
         `;
     }
@@ -1305,43 +1066,58 @@ function startCooking(index) {
     activePlan.dishes.forEach(dish => {
 
         $("steps").innerHTML += `
-
-            <h3>${escapeHtml(dish.name)}</h3>
-
-            ${ingredientList(dish.ingredients)}
+            <div class="recipe-section" style="margin-top:16px; padding-top:16px;">
+                <h3>${escapeHtml(dish.name)}</h3>
+                ${ingredientList(dish.ingredients)}
+            </div>
         `;
 
-        dish.steps.forEach((step, index) => {
+        dish.steps.forEach((step, stepIdx) => {
+
+            const detectedMins = extractMinutes(step);
 
             $("steps").innerHTML += `
-
                 <label class="step">
-
-                    <input type="checkbox"
-                           class="cook-check">
-
-                    <span>
-                        ${index + 1}.
-                        ${escapeHtml(step)}
+                    <input type="checkbox" class="cook-check">
+                    <span class="step-body">
+                        <span class="step-num">${String(stepIdx + 1).padStart(2, "0")}</span>
+                        ${formatCulinaryText(step)}
+                        ${detectedMins
+                    ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">Set ${detectedMins}m timer</button>`
+                    : ""}
                     </span>
-
                 </label>
             `;
         });
 
-        if ($("michelin").checked) {
-
+        if ($("michelin").checked && dish.upgrade) {
             $("steps").innerHTML += `
-
-                <div class="upgrade">
-
-                    <strong>✨ Finishing touch</strong>
-
-                    <p>${escapeHtml(dish.upgrade)}</p>
-
+                <div class="upgrade" style="margin-top:12px;">
+                    <strong>Chef’s finishing touch</strong>
+                    <p>${formatCulinaryText(dish.upgrade)}</p>
                 </div>
             `;
         }
+    });
+
+    // Wire 1-click inline step timer chips
+    $("steps").querySelectorAll(".step-timer-chip").forEach(chip => {
+        chip.onclick = e => {
+            e.preventDefault();
+            e.stopPropagation();
+            $("timerMinutes").value = chip.dataset.mins;
+            $("startTimer").click();
+            document.querySelector(".timer-box").scrollIntoView({
+                behavior: "smooth",
+                block: "nearest"
+            });
+        };
+    });
+
+    $("steps").querySelectorAll(".cook-check").forEach(box => {
+        box.onchange = () => {
+            $("cookingMessage").textContent = "";
+        };
     });
 
     $("cooking").scrollIntoView({
@@ -1357,83 +1133,50 @@ $("finish").onclick = () => {
 
     if (!activePlan) return;
 
-    const checks = [
-        ...document.querySelectorAll(".cook-check")
-    ];
+    const checks = [...document.querySelectorAll(".cook-check")];
+    const remaining = checks.filter(c => !c.checked).length;
 
-    if (!checks.length ||
-        !checks.every(check => check.checked)) {
-
-        alert("Please complete every cooking step.");
-
+    if (!checks.length || remaining > 0) {
+        $("cookingMessage").textContent =
+            `Check off ${remaining} remaining cooking step${remaining === 1 ? "" : "s"} before completing.`;
         return;
     }
 
-    if (activePlan.buy.length &&
-        !$("purchased").checked) {
-
-        alert(
-            "Please confirm you obtained the missing ingredients."
-        );
-
+    if (activePlan.buy.length && !$("purchased").checked) {
+        $("cookingMessage").textContent =
+            "Confirm above that you picked up the missing ingredients first.";
         return;
     }
 
-    if (!confirm(
-        "Complete this meal and deduct the used ingredients?"
-    )) {
-
-        return;
-    }
-
-    // Purchased shortages are treated as exactly
-    // the additional quantities required by the recipe.
+    $("cookingMessage").textContent = "";
 
     for (const required of activePlan.need) {
-
         const item = pantry.find(ingredient =>
             clean(ingredient.name) === clean(required.name)
         );
 
         if (item && item.condition !== "exclude") {
-
             item.quantity = round(
-                Math.max(
-                    0,
-                    item.quantity - required.quantity
-                )
+                Math.max(0, item.quantity - required.quantity)
             );
         }
     }
 
-    // Save the completed meal
-
     cookingHistory.unshift({
-
-        name: activePlan.dishes
-            .map(dish => dish.name)
-            .join(" + "),
-
+        name: activePlan.dishes.map(dish => dish.name).join(" + "),
         date: new Date().toISOString(),
-
         servings: Number($("people").value),
-
         priorityUses: activePlan.first.length,
-
-        hadPriority:
-            activePlan.utilization.length > 0,
-
+        hadPriority: activePlan.utilization.length > 0,
         rescueScore: activePlan.rescueScore,
-
         noShopping: activePlan.buy.length === 0,
-
         utilization: activePlan.utilization
     });
 
     refresh();
 
     $("pantryMessage").textContent =
-        "Meal completed. Pantry and dashboard updated.";
+        "Meal logged — used quantities deducted from your pantry.";
 
     $("impact").scrollIntoView({
         behavior: "smooth"
@@ -1449,10 +1192,7 @@ function renderImpact() {
     const mealCount = cookingHistory.length;
 
     const priorityUses = cookingHistory.reduce(
-
-        (total, meal) =>
-            total + meal.priorityUses,
-
+        (total, meal) => total + meal.priorityUses,
         0
     );
 
@@ -1465,22 +1205,14 @@ function renderImpact() {
     );
 
     const average = priorityMeals.length
-
         ? priorityMeals.reduce(
-
-            (total, meal) =>
-                total + meal.rescueScore,
-
+            (total, meal) => total + meal.rescueScore,
             0
-
         ) / priorityMeals.length
-
         : 0;
 
     $("mealCount").textContent = mealCount;
-
     $("priorityCount").textContent = priorityUses;
-
     $("noShopCount").textContent = withoutShopping;
 
     $("averageRescue").textContent =
@@ -1493,82 +1225,68 @@ function renderImpact() {
 
     $("impactMessage").textContent =
         mealCount
-
-            ? "Calculated from completed cooking sessions. " +
-            "Priority utilization measures the average " +
-            "share of marked ingredients used per meal."
-
-            : "Complete your first meal to begin tracking " +
-            "your pantry usage.";
+            ? "Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal."
+            : "Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.";
 
     $("historyList").innerHTML = cookingHistory.length
-
         ? cookingHistory.map(meal => `
-
             <div class="history-row">
-
-                <strong>
-                    ${escapeHtml(meal.name)}
-                </strong>
-
+                <strong>${escapeHtml(meal.name)}</strong>
                 <p class="muted">
-
                     ${new Date(meal.date).toLocaleDateString()}
-
                     · ${escapeHtml(meal.servings)} servings
-
-                    · ${meal.noShopping
-                ? "No additional shopping"
-                : "Additional shopping"
-            }
-
+                    · ${meal.noShopping ? "Zero extra shopping" : "Used shopping delta"}
                 </p>
-
                 ${meal.hadPriority ? `
-
                     <p class="good">
-
-                        🌱 ${escapeHtml(meal.rescueScore)}%
-                        priority utilization
-
+                        ${escapeHtml(meal.rescueScore)}% perishable rescue rate
                     </p>
-
                 ` : ""}
-
             </div>
-
         `).join("")
-
-        : "<p>No completed meals yet.</p>";
+        : `<p class="muted">No cooked meals logged yet.</p>`;
 }
 
 $("resetHistory").onclick = () => {
-
-    if (!confirm(
-        "Delete your local cooking history?"
-    )) {
-
-        return;
-    }
-
+    if (!cookingHistory.length) return;
     cookingHistory = [];
-
     save();
-
     renderImpact();
 };
 
 // =====================================================
-// KITCHEN TIMER
+// KITCHEN TIMER (WITH SOFT WEB-AUDIO CHIME)
 // =====================================================
 
+function playTimerChime() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + i * 0.18);
+            osc.stop(ctx.currentTime + i * 0.18 + 0.45);
+        });
+    } catch {
+        // Audio blocked or unsupported; visual cue still triggers
+    }
+}
+
 function stopTimer() {
-
     clearInterval(timer);
-
     timer = null;
-
-    $("timerDisplay").textContent = "00:00";
+    const box = document.querySelector(".timer-box");
+    if (box) box.classList.remove("timer-done");
+    const mins = Number($("timerMinutes")?.value) || 5;
+    $("timerDisplay").textContent = `${String(mins).padStart(2, "0")}:00`;
 }
 
 $("startTimer").onclick = () => {
@@ -1579,48 +1297,42 @@ $("startTimer").onclick = () => {
         minutes < 1 ||
         minutes > 180) {
 
-        alert("Enter between 1 and 180 minutes.");
-
+        $("cookingMessage").textContent =
+            "Set the timer between 1 and 180 minutes.";
         return;
     }
 
+    $("cookingMessage").textContent = "";
     stopTimer();
 
+    const box = document.querySelector(".timer-box");
     const end = Date.now() + minutes * 60000;
 
     function tick() {
 
         const remaining = Math.max(
-
             0,
-
             Math.ceil((end - Date.now()) / 1000)
         );
 
         const mins = Math.floor(remaining / 60);
-
         const secs = remaining % 60;
 
         $("timerDisplay").textContent =
-
             String(mins).padStart(2, "0") +
-
             ":" +
-
             String(secs).padStart(2, "0");
 
         if (remaining === 0) {
-
             clearInterval(timer);
-
             timer = null;
-
-            alert("Your kitchen timer has finished!");
+            $("timerDisplay").textContent = "Time’s up!";
+            if (box) box.classList.add("timer-done");
+            playTimerChime();
         }
     }
 
     tick();
-
     timer = setInterval(tick, 1000);
 };
 
@@ -1631,15 +1343,10 @@ $("stopTimer").onclick = stopTimer;
 // =====================================================
 
 function readImage(file) {
-
     return new Promise((resolve, reject) => {
-
         const reader = new FileReader();
-
         reader.onload = () => resolve(reader.result);
-
         reader.onerror = reject;
-
         reader.readAsDataURL(file);
     });
 }
@@ -1649,10 +1356,8 @@ $("scan").onclick = async () => {
     const file = $("photo").files[0];
 
     if (!file) {
-
         $("scanStatus").textContent =
-            "Please select an ingredient photograph.";
-
+            "Choose a JPG or PNG photo first.";
         return;
     }
 
@@ -1661,22 +1366,16 @@ $("scan").onclick = async () => {
 
         $("scanStatus").textContent =
             "Upload a JPG or PNG under 4 MB.";
-
         return;
     }
 
     $("scan").disabled = true;
-
-    $("scanStatus").textContent =
-        "AI is identifying your ingredients...";
+    $("scanStatus").textContent = "Reading photo...";
 
     try {
 
         const image = await readImage(file);
-
-        const detected = await api("/api/scan", {
-            image
-        });
+        const detected = await api("/api/scan", { image });
 
         let added = 0;
 
@@ -1686,19 +1385,15 @@ $("scan").onclick = async () => {
 
             if (pantry.some(item =>
                 clean(item.name) === clean(name))) {
-
                 continue;
             }
 
             pantry.push({
-
                 name: clean(name),
-
-                quantity: 0,
-
+                quantity: 1,
                 unit: "pieces",
-
-                condition: "normal"
+                condition: "normal",
+                unconfirmed: true
             });
 
             added++;
@@ -1708,17 +1403,12 @@ $("scan").onclick = async () => {
 
         $("scanStatus").textContent =
             detected.length
-
-                ? `Detected: ${detected.join(", ")}. ` +
-                `${added} new ingredients added. ` +
-                "Review names, units and quantities."
-
-                : "No ingredients recognized.";
+                ? `Found ${detected.join(", ")} (${added} added). Adjust quantities or units if needed.`
+                : "No clear ingredients spotted — try a closer angle or add manually.";
 
     } catch (error) {
 
-        $("scanStatus").textContent =
-            error.message;
+        $("scanStatus").textContent = error.message;
 
     } finally {
 
@@ -1733,58 +1423,31 @@ $("scan").onclick = async () => {
 $("runTests").onclick = async () => {
 
     $("runTests").disabled = true;
-
-    $("testResults").textContent =
-        "Running backend validation tests...";
+    $("testResults").textContent = "Executing 10 validation cases...";
 
     try {
 
         const tests = await api("/api/lab");
-
-        const passed = tests.filter(
-            test => test.passed
-        ).length;
+        const passed = tests.filter(test => test.passed).length;
 
         $("testResults").innerHTML = `
-
-            <h3 class="${passed === tests.length
-                ? "good"
-                : "bad"}">
-
-                ${passed}/${tests.length}
-                validation tests passed
-
+            <h3 class="${passed === tests.length ? "good" : "bad"}" style="margin-top:16px; font-family:var(--font-mono); font-size:15px;">
+                ${passed}/${tests.length} guardrails passing
             </h3>
 
             ${tests.map(test => `
-
                 <div class="test-row">
-
-                    <strong class="${test.passed
-                        ? "good"
-                        : "bad"}">
-
-                        ${test.passed ? "✓" : "✗"}
-
-                        ${escapeHtml(test.name)}
-
+                    <strong class="${test.passed ? "good" : "bad"}" style="font-family:var(--font-mono);">
+                        ${test.passed ? "PASS" : "FAIL"} · ${escapeHtml(test.name)}
                     </strong>
-
-                    <p class="muted">
-
-                        ${escapeHtml(test.explanation)}
-
-                    </p>
-
+                    <p class="muted">${escapeHtml(test.explanation)}</p>
                 </div>
-
             `).join("")}
         `;
 
     } catch (error) {
 
-        $("testResults").textContent =
-            error.message;
+        $("testResults").textContent = error.message;
 
     } finally {
 
@@ -1799,43 +1462,8 @@ $("runTests").onclick = async () => {
 async function initialize() {
 
     load();
-
     renderPantry();
-
     renderImpact();
-
-    updateMode();
-
-    try {
-
-        const status = await api("/api/status");
-
-        if (!status.configured) {
-
-            $("status").textContent =
-                "OpenAI API key is missing. " +
-                "You can still run the validation laboratory.";
-        }
-
-    } catch (error) {
-
-        $("status").textContent =
-            error.message;
-    }
-}
-
-// =====================================================
-// INITIALIZE APPLICATION
-// =====================================================
-
-async function initialize() {
-
-    load();
-
-    renderPantry();
-
-    renderImpact();
-
     updateMode();
 
     try {
@@ -1845,39 +1473,27 @@ async function initialize() {
         const providerName =
             status.provider === "adaption"
                 ? "Adaption"
-                : "Google Gemini";
+                : "Gemini";
 
-        $("modelStatus").textContent =
-            `Model: ${status.model}`;
+        $("modelStatus").textContent = status.model || "";
 
         if (status.configured) {
-
-            $("providerStatus").textContent =
-                `✓ ${providerName} configured`;
-
+            $("providerStatus").textContent = `${providerName} · Ready`;
             $("providerStatus").className = "good";
-
+            $("providerStatus").parentElement.title =
+                `${providerName} (${status.model})`;
         } else {
-
-            $("providerStatus").textContent =
-                `${providerName} API key missing`;
-
+            $("providerStatus").textContent = `${providerName} · Key missing`;
             $("providerStatus").className = "bad";
-
             $("status").textContent =
-                "Configure your AI API key. " +
-                "The validation laboratory remains available.";
+                "API key not configured — constraint validation suite below is still runnable.";
         }
 
     } catch (error) {
 
-        $("providerStatus").textContent =
-            "Backend unavailable";
-
+        $("providerStatus").textContent = "Offline";
         $("providerStatus").className = "bad";
-
-        $("status").textContent =
-            error.message;
+        $("status").textContent = error.message;
     }
 }
 
