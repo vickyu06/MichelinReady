@@ -326,26 +326,69 @@ function recipeDetails(recipe) {
     </details>`;
 }
 
+let cookbookVisible = 8;
+let historyVisible = 10;
+
 function renderCookbook() {
     const container = $("savedRecipeList");
     if (!container) return;
-    $("savedRecipeCount").textContent = `${savedRecipes.length} saved`;
+
+    const query = clean($("cookbookSearch")?.value || "");
+    const filter = $("cookbookFilter")?.value || "all";
+    const sort = $("cookbookSort")?.value || "newest";
+
+    let list = [...savedRecipes];
+
+    if (query) {
+        list = list.filter(entry =>
+            entry.recipe.dishes.some(dish =>
+                clean(dish.name).includes(query) ||
+                dish.ingredients.some(i => clean(i.name).includes(query))
+            )
+        );
+    }
+
+    if (filter === "quick") list = list.filter(e => e.recipe.minutes <= 30);
+    if (filter === "single") list = list.filter(e => e.recipe.dishes.length === 1);
+    if (filter === "multi") list = list.filter(e => e.recipe.dishes.length > 1);
+
+    if (sort === "fastest") list.sort((a, b) => a.recipe.minutes - b.recipe.minutes);
+    if (sort === "servings") list.sort((a, b) => a.recipe.servings - b.recipe.servings);
+
+    $("savedRecipeCount").textContent =
+        list.length === savedRecipes.length
+            ? `${savedRecipes.length} saved`
+            : `${list.length} of ${savedRecipes.length} shown`;
+
     container.innerHTML = "";
-    if (!savedRecipes.length) {
-        container.innerHTML = '<p class="muted">No saved recipes yet. Generate a meal and select Save recipe to start your collection.</p>';
+    const moreBtn = $("cookbookMore");
+
+    if (!list.length) {
+        container.innerHTML = `<p class="muted">${savedRecipes.length
+            ? "No saved recipes match your search or filter."
+            : "No saved recipes yet. Generate a meal and select Save recipe to start your collection."}</p>`;
+        if (moreBtn) moreBtn.hidden = true;
         return;
     }
-    for (const entry of savedRecipes) {
+
+    const slice = list.slice(0, cookbookVisible);
+    for (const entry of slice) {
         const card = document.createElement("article");
         card.className = "saved-recipe-card";
         card.innerHTML = `<div class="heading-row"><strong>${escapeHtml(entry.recipe.dishes.map(dish => dish.name).join(" + "))}</strong>
             <button type="button" class="secondary remove-saved">Remove</button></div>
-            <p class="muted">Saved ${escapeHtml(new Date(entry.date).toLocaleDateString())}</p>
+            <p class="muted">Saved ${escapeHtml(new Date(entry.date).toLocaleDateString())} · ${entry.recipe.minutes} min · ${entry.recipe.servings} servings</p>
             ${recipeDetails(entry.recipe)}`;
-        card.querySelector(".remove-saved").onclick = () => {
-            toggleSavedRecipe(entry.recipe);
-        };
+        card.querySelector(".remove-saved").onclick = () => toggleSavedRecipe(entry.recipe);
         container.appendChild(card);
+    }
+
+    if (moreBtn) {
+        moreBtn.hidden = list.length <= cookbookVisible;
+        moreBtn.onclick = () => {
+            cookbookVisible += 8;
+            renderCookbook();
+        };
     }
 }
 
@@ -395,8 +438,20 @@ function renderImpact() {
             ? "Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal."
             : "Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.";
 
-    $("historyList").innerHTML = cookingHistory.length
-        ? cookingHistory.map(meal => `
+    const hQuery = clean($("historySearch")?.value || "");
+    const hFilter = $("historyFilter")?.value || "all";
+
+    let historySlice = [...cookingHistory];
+    if (hQuery) {
+        historySlice = historySlice.filter(meal => clean(meal.name).includes(hQuery));
+    }
+    if (hFilter === "rescued") historySlice = historySlice.filter(meal => meal.hadPriority);
+    if (hFilter === "noshop") historySlice = historySlice.filter(meal => meal.noShopping);
+
+    const visibleHistory = historySlice.slice(0, historyVisible);
+
+    $("historyList").innerHTML = visibleHistory.length
+        ? visibleHistory.map(meal => `
             <div class="history-row">
                 <strong>${escapeHtml(meal.name)}</strong>
                 <p class="muted">
@@ -412,7 +467,16 @@ function renderImpact() {
                 ` : ""}
             </div>
         `).join("")
-        : `<p class="muted">No cooked meals logged yet.</p>`;
+        : `<p class="muted">${cookingHistory.length ? "No meals match your search or filter." : "No cooked meals logged yet."}</p>`;
+
+    const historyMoreBtn = $("historyMore");
+    if (historyMoreBtn) {
+        historyMoreBtn.hidden = historySlice.length <= historyVisible;
+        historyMoreBtn.onclick = () => {
+            historyVisible += 10;
+            renderImpact();
+        };
+    }
 }
 
 if ($("resetHistory")) $("resetHistory").onclick = () => {
@@ -423,4 +487,20 @@ if ($("resetHistory")) $("resetHistory").onclick = () => {
     renderImpact();
     if (typeof renderProfile === "function") renderProfile();
 };
+
+["cookbookSearch", "cookbookFilter", "cookbookSort"].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener("input", () => {
+        cookbookVisible = 8;
+        renderCookbook();
+    });
+});
+
+["historySearch", "historyFilter"].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener("input", () => {
+        historyVisible = 10;
+        renderImpact();
+    });
+});
 

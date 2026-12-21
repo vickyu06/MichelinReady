@@ -12,18 +12,18 @@
         href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=1.1">
-    <script src="kitchen.js?v=1.1" defer></script>
-    <script src="accounts.js?v=1.1" defer></script>
-    <script src="profile.js?v=1.1" defer></script>
+    <link rel="stylesheet" href="style.css?v=hub-1">
+    <script src="kitchen.js?v=hub-1" defer></script>
+    <script src="accounts.js?v=hub-1" defer></script>
+    <script src="profile.js?v=hub-1" defer></script>
 </head>
 
 <body>
     <header>
         <nav>
             <a class="logo" href="/" data-kitchen-nav>Michelin<span>Ready</span></a>
-            <a href="/#pantry" data-kitchen-nav>Pantry</a>
-            <a href="/#mealSetup" data-kitchen-nav>Recipes</a>
+            <a href="/plan.html#pantry" data-kitchen-nav>Pantry</a>
+            <a href="/plan.html#mealSetup" data-kitchen-nav>Recipes</a>
             <a href="#cookbook">Cookbook</a>
             <a href="#impact">Impact</a>
             <button id="accountSignIn" class="account-button" type="button" hidden>Sign in with Google</button>
@@ -40,14 +40,14 @@
                 <h1 id="profileTitle">My kitchen</h1>
                 <p id="profileSubtitle">Guest cookbook · saved on this browser</p>
             </div>
-            <a class="hero-button" href="/#pantry" data-kitchen-nav>Plan a meal →</a>
+            <a class="hero-button" href="/plan.html#pantry" data-kitchen-nav>Plan a meal →</a>
         </section>
     </header>
     <main class="profile-main">
         <section class="panel profile-summary">
             <div class="heading-row">
                 <h2>My preferences</h2>
-                <a class="profile-link" href="/#mealSetup" data-kitchen-nav>Edit meal preferences →</a>
+                <a class="profile-link" href="/plan.html#mealSetup" data-kitchen-nav>Edit meal preferences →</a>
             </div>
             <div id="profilePreferences" class="profile-preferences"></div>
         </section>
@@ -62,6 +62,22 @@
             <p class="muted">Save recipes you want to revisit. Quantities shown are from when the recipe was generated;
                 check your current pantry and dietary needs before cooking again.</p>
             <p id="cookbookMessage" aria-live="polite"></p>
+            <div class="list-toolbar">
+                <input type="text" id="cookbookSearch" placeholder="Search saved dishes or ingredients...">
+                <select id="cookbookFilter" aria-label="Filter saved recipes">
+                    <option value="all">All recipes</option>
+                    <option value="quick">Quick (≤ 30 min)</option>
+                    <option value="single">Single dish</option>
+                    <option value="multi">Multi-dish menu</option>
+                </select>
+                <select id="cookbookSort" aria-label="Sort saved recipes">
+                    <option value="newest">Newest saved</option>
+                    <option value="fastest">Fastest first</option>
+                    <option value="servings">Fewest servings</option>
+                </select>
+            </div>
+            <div class="scroll-list" id="savedRecipeList"></div>
+            <button id="cookbookMore" class="secondary list-more-btn" type="button" hidden>Show more recipes</button>
             <div id="savedRecipeList"></div>
         </section>
 
@@ -105,6 +121,16 @@
 
             <details>
                 <summary>Cooking log</summary>
+                <div class="list-toolbar">
+                    <input type="text" id="historySearch" placeholder="Search past meals...">
+                    <select id="historyFilter" aria-label="Filter cooking log">
+                        <option value="all">All meals</option>
+                        <option value="rescued">With perishables rescued</option>
+                        <option value="noshop">Zero extra shopping</option>
+                    </select>
+                </div>
+                <div class="scroll-list" id="historyList"></div>
+                <button id="historyMore" class="secondary list-more-btn" type="button" hidden>Show more meals</button>
                 <div id="historyList"></div>
                 <button id="resetHistory" class="text-button" type="button">
                     Clear cooking log
