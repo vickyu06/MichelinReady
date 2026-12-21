@@ -1270,8 +1270,8 @@ $("scan").onclick = async () => {
 
         $("scanStatus").textContent =
             detected.length
-                ? `Found ${detected.join(", ")} (${added} added). Adjust quantities or units if needed.`
-                : "No clear ingredients spotted — try a closer angle or add manually.";
+                ? `Found ${detected.join(", ")} (${added} added). Review ingredient names, confirm quantities and units, and add any missing items.`
+                : "No ingredients could be identified confidently. Try a clearer, closer photo or add ingredients manually.";
 
     } catch (error) {
 

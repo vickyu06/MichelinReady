@@ -77,6 +77,7 @@ Optional server-side settings:
 - `AI_RECIPE_REASONING_EFFORT=none` (default); set to `default` to disable first-draft optimization for comparison.
 - `AI_RECIPE_MAX_TOKENS=0` (no explicit cap; positive values apply only to optimized drafts).
 - `AI_RECIPE_TIMEOUT_SECONDS=120` (whole generation and correction loop).
+- `AI_SCAN_REASONING_EFFORT=none` (default; Adaption photo recognition only). Set to `default` for a standard-mode comparison. Photo scans keep the same model, structured response, manual ingredient review, and a 90-second overall deadline. No explicit completion-token cap applies to scans. Check `pantry_scan` / `Profile=scan-none` in the token logs; compare clear and blurry images without guessing uncertain ingredients.
 
 Check the server's `AI TOKEN USAGE` logs for profile, duration, output and reasoning tokens when reported. Run the benchmark against a running server using `python3 scripts/benchmark_recipes.py --options 1 --details` from the repository root for a quick single-option check, or omit `--options 1` to generate three. Use `--menu-only --details` for a focused two-dish test. It consumes live API credits; compare approved recipe content and timings as well as the deterministic lab results.
 
