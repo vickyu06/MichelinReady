@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>MichelinReady</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+
+    <header>
+
+        <nav>
+
+            <a class="logo" href="#">
+                Michelin<span>Ready</span>
+            </a>
+
+            <a href="#pantry">Pantry</a>
+            <a href="#results">Recipes</a>
+            <a href="#impact">Impact</a>
+            <a href="#lab">Validation</a>
+
+        </nav>
+
+        <section class="hero">
+
+            <div>
+
+                <p class="eyebrow">AI FOR SOCIAL GOOD</p>
+
+                <h1>
+                    Rescue ingredients.<br>
+                    Reduce waste.<br>
+                    <em>Elevate every meal.</em>
+                </h1>
+
+                <p class="hero-description">
+                    Discover personalized recipes using the
+                    ingredients you already own.
+                </p>
+
+                <a href="#pantry" class="hero-button">
+                    Explore my pantry →
+                </a>
+
+            </div>
+
+            <div class="hero-art" aria-hidden="true">
+                🥗
+            </div>
+
+        </section>
+
+    </header>
+
+    <main>
+
+        <!-- IMPACT DASHBOARD -->
+
+        <section class="panel" id="impact">
+
+            <div class="heading-row">
+
+                <div>
+                    <p class="eyebrow">YOUR PROGRESS</p>
+                    <h2>Kitchen impact</h2>
+                </div>
+
+                <span class="badge">
+                    Completed meals only
+                </span>
+
+            </div>
+
+            <div class="stats">
+
+                <div class="stat">
+                    <span>🍽️</span>
+                    <strong id="mealCount">0</strong>
+                    <small>Meals completed</small>
+                </div>
+
+                <div class="stat">
+                    <span>🌱</span>
+                    <strong id="priorityCount">0</strong>
+                    <small>Priority item uses</small>
+                </div>
+
+                <div class="stat">
+                    <span>🛒</span>
+                    <strong id="noShopCount">0</strong>
+                    <small>Meals without shopping</small>
+                </div>
+
+                <div class="stat">
+                    <span>📈</span>
+                    <strong id="averageRescue">—</strong>
+                    <small>Average priority utilization</small>
+                </div>
+
+            </div>
+
+            <div class="progress">
+                <div id="impactBar"></div>
+            </div>
+
+            <p id="impactMessage" class="muted"></p>
+
+            <details>
+
+                <summary>View cooking history</summary>
+
+                <div id="historyList"></div>
+
+                <button id="resetHistory" class="text-button">
+                    Reset cooking history
+                </button>
+
+            </details>
+
+        </section>
+
+        <!-- PANTRY -->
+
+        <section class="panel" id="pantry">
+
+            <div class="heading-row">
+
+                <div>
+                    <p class="eyebrow">STEP 01</p>
+                    <h2>What's in your kitchen?</h2>
+                </div>
+
+                <button class="secondary" id="demo">
+                    Load demo pantry
+                </button>
+
+            </div>
+
+            <p class="muted">
+                Add your ingredients and mark those you
+                would like to use soon.
+            </p>
+
+            <div class="upload">
+
+                <h3>📷 AI ingredient recognition</h3>
+
+                <p>
+                    Upload an ingredient photograph.
+                    Review the detected items before continuing.
+                </p>
+
+                <input type="file" id="photo" accept="image/jpeg,image/png">
+
+                <button class="secondary" id="scan">
+                    Identify ingredients
+                </button>
+
+                <p id="scanStatus" aria-live="polite"></p>
+
+                <small>
+                    Photographs are sent to the AI service
+                    when you choose to scan them.
+                </small>
+
+            </div>
+
+            <div class="ingredient-entry">
+
+                <label>
+                    Ingredient
+
+                    <input type="text" id="name" maxlength="80" placeholder="e.g. spinach">
+                </label>
+
+                <label>
+                    Quantity
+
+                    <input type="number" id="quantity" min="0" step="0.001" value="1">
+                </label>
+
+                <label>
+                    Unit
+
+                    <select id="unit">
+                        <option value="g">Grams</option>
+                        <option value="kg">Kilograms</option>
+                        <option value="ml">Millilitres</option>
+                        <option value="l">Litres</option>
+                        <option value="pieces">Pieces</option>
+                        <option value="cloves">Cloves</option>
+                        <option value="cups">Cups</option>
+                        <option value="tbsp">Tablespoons</option>
+                        <option value="tsp">Teaspoons</option>
+                        <option value="slices">Slices</option>
+                        <option value="bunches">Bunches</option>
+                        <option value="cans">Cans</option>
+                    </select>
+                </label>
+
+                <button id="add" class="secondary">
+                    + Add ingredient
+                </button>
+
+            </div>
+
+            <div class="staples">
+
+                <strong>Quick add pantry staples</strong>
+
+                <div>
+
+                    <button data-name="salt" data-unit="tsp">
+                        + Salt
+                    </button>
+
+                    <button data-name="black pepper" data-unit="tsp">
+                        + Pepper
+                    </button>
+
+                    <button data-name="cooking oil" data-unit="tbsp">
+                        + Oil
+                    </button>
+
+                    <button data-name="sugar" data-unit="tsp">
+                        + Sugar
+                    </button>
+
+                    <button data-name="garlic" data-unit="cloves">
+                        + Garlic
+                    </button>
+
+                    <button data-name="water" data-unit="ml">
+                        + Water
+                    </button>
+
+                    <button data-name="soy sauce" data-unit="tbsp">
+                        + Soy sauce
+                    </button>
+
+                </div>
+
+            </div>
+
+            <p id="pantryMessage" aria-live="polite"></p>
+
+            <div id="ingredients" class="ingredient-grid"></div>
+
+            <button id="clear" class="text-button">
+                Clear pantry
+            </button>
+
+        </section>
+
+        <!-- COOKING PREFERENCES -->
+
+        <section class="panel">
+
+            <p class="eyebrow">STEP 02</p>
+
+            <h2>Personalize your meal</h2>
+
+            <div class="preferences">
+
+                <label>
+                    Generation mode
+
+                    <select id="mode">
+
+                        <option value="Strict">
+                            Strict Mode
+                        </option>
+
+                        <option value="Flexible">
+                            Flexible Mode
+                        </option>
+
+                        <option value="Discovery">
+                            Discovery Mode
+                        </option>
+
+                        <option value="Rescue">
+                            🌱 Food Waste Rescue
+                        </option>
+
+                    </select>
+                </label>
+
+                <label>
+                    Servings
+
+                    <input type="number" id="people" min="1" max="8" value="2">
+                </label>
+
+                <label>
+                    Maximum time
+
+                    <select id="minutes">
+                        <option value="15">15 minutes</option>
+                        <option value="30">30 minutes</option>
+                        <option value="45">45 minutes</option>
+                        <option value="60" selected>60 minutes</option>
+                        <option value="90">90 minutes</option>
+                        <option value="120">120 minutes</option>
+                    </select>
+
+                </label>
+
+            </div>
+
+            <div id="modeInfo" class="info-box"></div>
+
+            <label>
+
+                Preferred cuisine
+
+                <select id="cuisine">
+                    <option>Any</option>
+                    <option>Malaysian</option>
+                    <option>Chinese</option>
+                    <option>Japanese</option>
+                    <option>Korean</option>
+                    <option>Indian</option>
+                    <option>Italian</option>
+                    <option>Thai</option>
+                    <option>French</option>
+                    <option>Western</option>
+                    <option>Fusion</option>
+                </select>
+
+            </label>
+
+            <div class="options">
+
+                <label>
+                    <input type="checkbox" id="vegan">
+                    🌱 Vegan
+                </label>
+
+                <label>
+                    <input type="checkbox" id="menu">
+                    🍽️ Complete menu
+                </label>
+
+                <label class="premium">
+                    <input type="checkbox" id="michelin">
+                    ✨ Michelin Mode
+                </label>
+
+            </div>
+
+            <label>
+
+                Tell your AI chef more
+
+                <textarea id="custom" maxlength="500" rows="4"
+                    placeholder="I only have a frying pan. I enjoy spicy Malaysian food and prefer beginner-friendly recipes."></textarea>
+
+            </label>
+
+            <p class="muted">
+                Select Exclude on ingredients you wish to avoid.
+                Always review dietary requirements and food safety.
+            </p>
+
+            <button class="primary" id="generate">
+                Confirm & Cook →
+            </button>
+
+            <p id="status" aria-live="polite"></p>
+
+            <p class="muted" id="apiUsage">
+                Recipe generation requests this session: 0
+            </p>
+
+            <div class="info-box">
+
+                <strong>🧠 AI Engine</strong>
+
+                <p id="providerStatus">
+                    Connecting to AI service...
+                </p>
+
+                <small id="modelStatus"></small>
+
+            </div>
+
+        </section>
+
+        <!-- AI VALIDATION REPORT -->
+
+        <section class="panel" id="report" hidden>
+
+            <p class="eyebrow">AI TRANSPARENCY</p>
+
+            <h2>Behind your recommendations</h2>
+
+            <div id="reportStats" class="stats"></div>
+
+            <details>
+
+                <summary>
+                    View AI validation and correction history
+                </summary>
+
+                <div id="trace"></div>
+
+            </details>
+
+        </section>
+
+        <!-- RECIPES -->
+
+        <section id="results"></section>
+
+        <!-- COOKING ASSISTANT -->
+
+        <section id="cooking" class="panel" hidden>
+
+            <p class="eyebrow">STEP 04</p>
+
+            <h2 id="cookingTitle"></h2>
+
+            <div id="steps"></div>
+
+            <div class="timer-box">
+
+                <h3>⏱ Kitchen timer</h3>
+
+                <input type="number" id="timerMinutes" min="1" max="180" value="5" aria-label="Timer minutes">
+
+                <button id="startTimer" class="secondary">
+                    Start timer
+                </button>
+
+                <button id="stopTimer" class="secondary">
+                    Reset
+                </button>
+
+                <strong id="timerDisplay">05:00</strong>
+
+            </div>
+
+            <button id="finish" class="primary">
+                Finish cooking & update pantry
+            </button>
+
+        </section>
+
+        <!-- VALIDATION LABORATORY -->
+
+        <section id="lab" class="panel">
+
+            <p class="eyebrow">ENGINEERING SHOWCASE</p>
+
+            <h2>Validation laboratory</h2>
+
+            <p class="muted">
+                Run ten repeatable tests against the C#
+                validation engine that checks AI-generated recipes.
+            </p>
+
+            <button class="secondary" id="runTests">
+                Run validation tests
+            </button>
+
+            <div id="testResults" aria-live="polite"></div>
+
+        </section>
+
+    </main>
+
+    <footer>
+
+        <strong>MichelinReady</strong>
+
+        <p>
+            Rescue ingredients. Reduce waste. Elevate every meal.
+        </p>
+
+        <small>
+            Independent hackathon prototype.
+            AI-generated suggestions require human review.
+        </small>
+
+    </footer>
+
+</body>
+
+</html>
