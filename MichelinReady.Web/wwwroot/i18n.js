@@ -687,3 +687,133 @@ document.addEventListener("michelinready:languagechange", () => {
         element.textContent = uiFormat(element.dataset.uiKey, JSON.parse(element.dataset.uiValues || "{}"));
     });
 });
+
+// Account messages and existing privacy policy, without changing account logic or policy meaning.
+Object.assign(dynamicUiZh, {
+  "My kitchen": "\u6211\u7684\u53a8\u623f",
+  "Guest mode \u00b7 saved on this browser": "\u8bbf\u5ba2\u6a21\u5f0f \u00b7 \u6570\u636e\u4fdd\u5b58\u5728\u6b64\u6d4f\u89c8\u5668",
+  "Loading your kitchen\u2026": "\u6b63\u5728\u52a0\u8f7d\u4f60\u7684\u53a8\u623f\u2026",
+  "Copy this browser's guest pantry, cooking log, recipes and preferences into your new account?": "\u662f\u5426\u5c06\u6b64\u6d4f\u89c8\u5668\u4e2d\u7684\u8bbf\u5ba2\u98df\u6750\u5e93\u3001\u70f9\u996a\u8bb0\u5f55\u3001\u98df\u8c31\u548c\u504f\u597d\u590d\u5236\u5230\u4f60\u7684\u65b0\u8d26\u6237\uff1f",
+  "Signed in \u00b7 kitchen synced": "\u5df2\u767b\u5f55 \u00b7 \u53a8\u623f\u6570\u636e\u5df2\u540c\u6b65",
+  "Could not load your kitchen. Retry before making changes.": "\u65e0\u6cd5\u52a0\u8f7d\u53a8\u623f\u6570\u636e\u3002\u8bf7\u5148\u91cd\u8bd5\uff0c\u518d\u8fdb\u884c\u4fee\u6539\u3002",
+  "Another device changed your kitchen. Sign out and back in to reload; unsaved changes will be lost.": "\u53e6\u4e00\u53f0\u8bbe\u5907\u4fee\u6539\u4e86\u4f60\u7684\u53a8\u623f\u6570\u636e\u3002\u8bf7\u9000\u51fa\u767b\u5f55\u540e\u91cd\u65b0\u767b\u5f55\u4ee5\u52a0\u8f7d\u6700\u65b0\u6570\u636e\uff1b\u672a\u4fdd\u5b58\u7684\u4fee\u6539\u5c06\u4e22\u5931\u3002",
+  "Saving your kitchen\u2026": "\u6b63\u5728\u4fdd\u5b58\u4f60\u7684\u53a8\u623f\u6570\u636e\u2026",
+  "Cloud save failed. Your changes are still on this page. Retry before leaving.": "\u4e91\u7aef\u4fdd\u5b58\u5931\u8d25\u3002\u4f60\u7684\u4fee\u6539\u4ecd\u4fdd\u7559\u5728\u6b64\u9875\u9762\uff0c\u8bf7\u5728\u79bb\u5f00\u524d\u91cd\u8bd5\u3002",
+  "Some kitchen changes have not synced. Sign out and discard these unsaved changes?": "\u90e8\u5206\u53a8\u623f\u6570\u636e\u5c1a\u672a\u540c\u6b65\u3002\u662f\u5426\u9000\u51fa\u767b\u5f55\u5e76\u653e\u5f03\u8fd9\u4e9b\u672a\u4fdd\u5b58\u7684\u4fee\u6539\uff1f",
+  "Sign out failed. Please try again.": "\u9000\u51fa\u767b\u5f55\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u3002",
+  "Google sign-in is unavailable. Continue as a guest or try again.": "\u6682\u65f6\u65e0\u6cd5\u4f7f\u7528 Google \u767b\u5f55\u3002\u8bf7\u4ee5\u8bbf\u5ba2\u8eab\u4efd\u7ee7\u7eed\u4f7f\u7528\u6216\u91cd\u8bd5\u3002",
+  "Account service unavailable \u00b7 guest mode still works": "\u8d26\u6237\u670d\u52a1\u6682\u4e0d\u53ef\u7528 \u00b7 \u4ecd\u53ef\u4f7f\u7528\u8bbf\u5ba2\u6a21\u5f0f",
+  "Could not finish syncing. Retry saving before opening the other page.": "\u65e0\u6cd5\u5b8c\u6210\u540c\u6b65\u3002\u8bf7\u91cd\u8bd5\u4fdd\u5b58\u540e\u518d\u6253\u5f00\u5176\u4ed6\u9875\u9762\u3002"
+});
+Object.assign(translations.en, {
+  "privacyPageTitle": "Privacy Policy | MichelinReady",
+  "privacyBody43": "This policy may be updated as the hackathon application develops. Changes will be reflected on this page with an updated date.",
+  "privacyBody42": "the support email shown in the Google sign-in consent settings.",
+  "privacyBody41": "For privacy questions and data requests, contact the MichelinReady project team at",
+  "privacyBody40": "6. Contact and updates",
+  "privacyBody39": "Contact the project team to request access, correction or deletion of your account and associated kitchen records. We may ask you to confirm account ownership before processing a request.",
+  "privacyBody38": ". Disconnecting alone does not remove records already stored by MichelinReady.",
+  "privacyBody37": "Google Account",
+  "privacyBody36": "To disconnect Google authorization, manage your connected apps in your",
+  "privacyBody35": "Clear browser site data to remove local guest records.",
+  "privacyBody34": "Sign out to end the local session. This does not delete your cloud account.",
+  "privacyBody33": "Edit or clear your pantry, remove saved recipes and clear your cooking history using the website controls.",
+  "privacyBody32": "Use guest mode without providing a Google account.",
+  "privacyBody31": "5. Your choices and data deletion",
+  "privacyBody30": "MichelinReady does not save original ingredient-recognition photos in the kitchen database. AI providers and hosting services may retain request data or technical logs in accordance with their own policies. We do not promise a specific third-party retention period. No online service can guarantee complete security.",
+  "privacyBody29": "Guest-mode kitchen data is stored in your browser until cleared. Signed-in kitchen data is stored in Supabase and remains associated with your account until it is removed or the account is deleted. Browser storage is also used to keep authentication sessions. Database ownership policies are designed to restrict each signed-in user to their own kitchen record.",
+  "privacyBody28": "4. Storage, retention and security",
+  "privacyBody27": ", including its Limited Use requirements where applicable. Service providers process information under their own applicable terms and privacy practices.",
+  "privacyBody26": "Google API Services User Data Policy",
+  "privacyBody25": "The project's use of information received from Google APIs adheres to the",
+  "privacyBody24": "external font and software-library services may receive standard browser request information to deliver website assets.",
+  "privacyBody23": "Content delivery services:",
+  "privacyBody22": "receives pantry information, cooking preferences, notes and any submitted ingredient-recognition photos to generate AI results. If our project is configured to use the alternative Google Gemini provider, that provider processes those AI requests instead. The application does not deliberately include your Google account identifier, name or email in AI requests; information you enter in free-text notes or photographs may nevertheless be included.",
+  "privacyBody21": "Adaption Labs:",
+  "privacyBody20": "hosts our website and application server and may process ordinary technical request information.",
+  "privacyBody19": "Render:",
+  "privacyBody18": "handles authentication, session management and storage of your signed-in kitchen records.",
+  "privacyBody17": "Supabase:",
+  "privacyBody16": "handles Google authentication when you choose to sign in.",
+  "privacyBody15": "Google:",
+  "privacyBody14": "3. Service providers and sharing",
+  "privacyBody13": "We use account information to sign you in, distinguish your kitchen from other users' kitchens, and synchronize your records. Kitchen information is used to generate and validate recipe suggestions, display your saved recipes and cooking history, and deduct used ingredients when you mark a meal as complete. Google account data is not used to train AI models, advertise to you or sell your identity.",
+  "privacyBody12": "2. How information is used",
+  "privacyBody11": "Authentication session data, ordinary network and service logs, and AI request usage and timing information used to operate and troubleshoot the application.",
+  "privacyBody10": "Technical information:",
+  "privacyBody9": "Images you choose to submit for ingredient recognition. Please avoid including faces, identity documents or other personal information.",
+  "privacyBody8": "Optional photos:",
+  "privacyBody7": "Pantry ingredients, quantities, dietary and cooking preferences, kitchen notes, saved recipes, completed meals and food-rescue statistics.",
+  "privacyBody6": "Kitchen information:",
+  "privacyBody5": "Google provides basic account information such as your name, email address and profile identifier through Supabase authentication. MichelinReady does not receive your Google password or request access to your Gmail messages, Drive files or contacts.",
+  "privacyBody4": "Google sign-in (optional):",
+  "privacyBody3": "1. Information we process",
+  "privacyBody2": "MichelinReady is a student hackathon project that suggests recipes using ingredients you already have. This policy explains what information the application uses, how it is stored and who receives it.",
+  "privacyBody1": "MichelinReady \u00b7 Last updated December 21, 2026"
+});
+Object.assign(translations.zh, {
+  "privacyPageTitle": "\u9690\u79c1\u653f\u7b56 | MichelinReady",
+  "privacyBody43": "\u672c\u653f\u7b56\u53ef\u80fd\u968f\u7740\u9ed1\u5ba2\u677e\u5e94\u7528\u7684\u53d1\u5c55\u800c\u66f4\u65b0\u3002\u53d8\u66f4\u5c06\u53cd\u6620\u5728\u672c\u9875\u9762\uff0c\u5e76\u6ce8\u660e\u66f4\u65b0\u65e5\u671f\u3002",
+  "privacyBody42": "Google \u767b\u5f55\u540c\u610f\u8bbe\u7f6e\u4e2d\u663e\u793a\u7684\u652f\u6301\u7535\u5b50\u90ae\u4ef6\u5730\u5740\u3002",
+  "privacyBody41": "\u5982\u6709\u9690\u79c1\u95ee\u9898\u6216\u6570\u636e\u8bf7\u6c42\uff0c\u8bf7\u901a\u8fc7\u4ee5\u4e0b\u65b9\u5f0f\u8054\u7cfb MichelinReady \u9879\u76ee\u56e2\u961f\uff1a",
+  "privacyBody40": "6. \u8054\u7cfb\u65b9\u5f0f\u4e0e\u66f4\u65b0",
+  "privacyBody39": "\u8054\u7cfb\u9879\u76ee\u56e2\u961f\uff0c\u7533\u8bf7\u8bbf\u95ee\u3001\u66f4\u6b63\u6216\u5220\u9664\u4f60\u7684\u8d26\u6237\u53ca\u76f8\u5173\u53a8\u623f\u8bb0\u5f55\u3002\u5728\u5904\u7406\u8bf7\u6c42\u524d\uff0c\u6211\u4eec\u53ef\u80fd\u8981\u6c42\u4f60\u786e\u8ba4\u8d26\u6237\u6240\u6709\u6743\u3002",
+  "privacyBody38": "\u3002\u4ec5\u89e3\u9664\u6388\u6743\u4e0d\u4f1a\u79fb\u9664 MichelinReady \u5df2\u50a8\u5b58\u7684\u8bb0\u5f55\u3002",
+  "privacyBody37": "Google \u8d26\u6237",
+  "privacyBody36": "\u5982\u9700\u89e3\u9664 Google \u6388\u6743\uff0c\u8bf7\u5728\u4ee5\u4e0b\u8d26\u6237\u4e2d\u7ba1\u7406\u5df2\u8fde\u63a5\u7684\u5e94\u7528\uff1a",
+  "privacyBody35": "\u6e05\u9664\u6d4f\u89c8\u5668\u7684\u7f51\u7ad9\u6570\u636e\u4ee5\u79fb\u9664\u672c\u5730\u8bbf\u5ba2\u8bb0\u5f55\u3002",
+  "privacyBody34": "\u9000\u51fa\u767b\u5f55\u4ee5\u7ed3\u675f\u672c\u5730\u4f1a\u8bdd\u3002\u8fd9\u4e0d\u4f1a\u5220\u9664\u4f60\u7684\u4e91\u7aef\u8d26\u6237\u3002",
+  "privacyBody33": "\u901a\u8fc7\u7f51\u7ad9\u63a7\u4ef6\u7f16\u8f91\u6216\u6e05\u7a7a\u98df\u6750\u5e93\u3001\u79fb\u9664\u6536\u85cf\u98df\u8c31\u53ca\u6e05\u9664\u70f9\u996a\u8bb0\u5f55\u3002",
+  "privacyBody32": "\u65e0\u9700\u63d0\u4f9b Google \u8d26\u6237\u5373\u53ef\u4f7f\u7528\u8bbf\u5ba2\u6a21\u5f0f\u3002",
+  "privacyBody31": "5. \u4f60\u7684\u9009\u62e9\u4e0e\u6570\u636e\u5220\u9664",
+  "privacyBody30": "MichelinReady \u4e0d\u4f1a\u5c06\u539f\u59cb\u98df\u6750\u8bc6\u522b\u7167\u7247\u4fdd\u5b58\u5728\u53a8\u623f\u6570\u636e\u5e93\u4e2d\u3002AI \u670d\u52a1\u63d0\u4f9b\u5546\u548c\u6258\u7ba1\u670d\u52a1\u53ef\u80fd\u6839\u636e\u5404\u81ea\u7684\u653f\u7b56\u4fdd\u7559\u8bf7\u6c42\u6570\u636e\u6216\u6280\u672f\u65e5\u5fd7\u3002\u6211\u4eec\u4e0d\u627f\u8bfa\u7279\u5b9a\u7684\u7b2c\u4e09\u65b9\u6570\u636e\u4fdd\u7559\u671f\u9650\u3002\u4efb\u4f55\u5728\u7ebf\u670d\u52a1\u90fd\u65e0\u6cd5\u4fdd\u8bc1\u7edd\u5bf9\u5b89\u5168\u3002",
+  "privacyBody29": "\u8bbf\u5ba2\u6a21\u5f0f\u7684\u53a8\u623f\u6570\u636e\u4fdd\u5b58\u5728\u6d4f\u89c8\u5668\u4e2d\uff0c\u76f4\u81f3\u88ab\u6e05\u9664\u3002\u5df2\u767b\u5f55\u7528\u6237\u7684\u53a8\u623f\u6570\u636e\u50a8\u5b58\u5728 Supabase \u4e2d\uff0c\u5e76\u6301\u7eed\u4e0e\u4f60\u7684\u8d26\u6237\u5173\u8054\uff0c\u76f4\u81f3\u6570\u636e\u88ab\u79fb\u9664\u6216\u8d26\u6237\u88ab\u5220\u9664\u3002\u6d4f\u89c8\u5668\u50a8\u5b58\u4e5f\u7528\u4e8e\u7ef4\u6301\u8eab\u4efd\u9a8c\u8bc1\u4f1a\u8bdd\u3002\u6570\u636e\u5e93\u6240\u6709\u6743\u7b56\u7565\u65e8\u5728\u9650\u5236\u6bcf\u4f4d\u5df2\u767b\u5f55\u7528\u6237\u53ea\u80fd\u8bbf\u95ee\u81ea\u5df1\u7684\u53a8\u623f\u8bb0\u5f55\u3002",
+  "privacyBody28": "4. \u4fe1\u606f\u50a8\u5b58\u3001\u4fdd\u7559\u4e0e\u5b89\u5168",
+  "privacyBody27": "\uff0c\u5305\u62ec\u9002\u7528\u7684\u9650\u5236\u4f7f\u7528\u8981\u6c42\u3002\u670d\u52a1\u63d0\u4f9b\u5546\u6839\u636e\u5404\u81ea\u9002\u7528\u7684\u6761\u6b3e\u548c\u9690\u79c1\u60ef\u4f8b\u5904\u7406\u4fe1\u606f\u3002",
+  "privacyBody26": "Google API \u670d\u52a1\u7528\u6237\u6570\u636e\u653f\u7b56",
+  "privacyBody25": "\u672c\u9879\u76ee\u4f7f\u7528\u4ece Google API \u83b7\u5f97\u7684\u4fe1\u606f\u65f6\u9075\u5faa",
+  "privacyBody24": "\u5916\u90e8\u5b57\u4f53\u53ca\u8f6f\u4ef6\u5e93\u670d\u52a1\u53ef\u80fd\u63a5\u6536\u6807\u51c6\u6d4f\u89c8\u5668\u8bf7\u6c42\u4fe1\u606f\uff0c\u4ee5\u63d0\u4f9b\u7f51\u7ad9\u8d44\u6e90\u3002",
+  "privacyBody23": "\u5185\u5bb9\u5206\u53d1\u670d\u52a1\uff1a",
+  "privacyBody22": "\u63a5\u6536\u98df\u6750\u5e93\u4fe1\u606f\u3001\u70f9\u996a\u504f\u597d\u3001\u5907\u6ce8\u53ca\u4efb\u4f55\u63d0\u4ea4\u7528\u4e8e\u98df\u6750\u8bc6\u522b\u7684\u7167\u7247\uff0c\u4ee5\u751f\u6210 AI \u7ed3\u679c\u3002\u5982\u679c\u9879\u76ee\u914d\u7f6e\u4e3a\u4f7f\u7528\u66ff\u4ee3\u670d\u52a1\u63d0\u4f9b\u5546 Google Gemini\uff0c\u5219\u7531\u8be5\u63d0\u4f9b\u5546\u5904\u7406\u76f8\u5173 AI \u8bf7\u6c42\u3002\u5e94\u7528\u4e0d\u4f1a\u4e3b\u52a8\u5c06\u4f60\u7684 Google \u8d26\u6237\u6807\u8bc6\u7b26\u3001\u59d3\u540d\u6216\u7535\u5b50\u90ae\u4ef6\u5730\u5740\u5305\u542b\u5728 AI \u8bf7\u6c42\u4e2d\uff0c\u4f46\u4f60\u5728\u81ea\u7531\u6587\u672c\u5907\u6ce8\u6216\u7167\u7247\u4e2d\u63d0\u4f9b\u7684\u4fe1\u606f\u4ecd\u53ef\u80fd\u88ab\u5305\u542b\u5728\u8bf7\u6c42\u4e2d\u3002",
+  "privacyBody21": "Adaption Labs\uff1a",
+  "privacyBody20": "\u6258\u7ba1\u6211\u4eec\u7684\u7f51\u7ad9\u548c\u5e94\u7528\u670d\u52a1\u5668\uff0c\u5e76\u53ef\u80fd\u5904\u7406\u5e38\u89c4\u6280\u672f\u8bf7\u6c42\u4fe1\u606f\u3002",
+  "privacyBody19": "Render\uff1a",
+  "privacyBody18": "\u5904\u7406\u8eab\u4efd\u9a8c\u8bc1\u3001\u4f1a\u8bdd\u7ba1\u7406\u53ca\u5df2\u767b\u5f55\u7528\u6237\u7684\u53a8\u623f\u8bb0\u5f55\u50a8\u5b58\u3002",
+  "privacyBody17": "Supabase\uff1a",
+  "privacyBody16": "\u5728\u4f60\u9009\u62e9\u767b\u5f55\u65f6\u5904\u7406 Google \u8eab\u4efd\u9a8c\u8bc1\u3002",
+  "privacyBody15": "Google\uff1a",
+  "privacyBody14": "3. \u670d\u52a1\u63d0\u4f9b\u5546\u4e0e\u4fe1\u606f\u5171\u4eab",
+  "privacyBody13": "\u6211\u4eec\u4f7f\u7528\u8d26\u6237\u4fe1\u606f\u5e2e\u52a9\u4f60\u767b\u5f55\u3001\u533a\u5206\u4e0d\u540c\u7528\u6237\u7684\u53a8\u623f\u5e76\u540c\u6b65\u4f60\u7684\u8bb0\u5f55\u3002\u53a8\u623f\u4fe1\u606f\u7528\u4e8e\u751f\u6210\u53ca\u9a8c\u8bc1\u98df\u8c31\u5efa\u8bae\u3001\u663e\u793a\u6536\u85cf\u98df\u8c31\u4e0e\u70f9\u996a\u8bb0\u5f55\uff0c\u5e76\u5728\u4f60\u6807\u8bb0\u9910\u70b9\u5df2\u5b8c\u6210\u65f6\u6263\u9664\u5df2\u4f7f\u7528\u7684\u98df\u6750\u3002Google \u8d26\u6237\u6570\u636e\u4e0d\u4f1a\u7528\u4e8e\u8bad\u7ec3 AI \u6a21\u578b\u3001\u5411\u4f60\u6295\u653e\u5e7f\u544a\u6216\u51fa\u552e\u4f60\u7684\u8eab\u4efd\u4fe1\u606f\u3002",
+  "privacyBody12": "2. \u4fe1\u606f\u7684\u4f7f\u7528\u65b9\u5f0f",
+  "privacyBody11": "\u7528\u4e8e\u8fd0\u884c\u5e94\u7528\u548c\u6392\u67e5\u95ee\u9898\u7684\u8eab\u4efd\u9a8c\u8bc1\u4f1a\u8bdd\u6570\u636e\u3001\u5e38\u89c4\u7f51\u7edc\u53ca\u670d\u52a1\u65e5\u5fd7\u3001AI \u8bf7\u6c42\u4f7f\u7528\u91cf\u548c\u8017\u65f6\u4fe1\u606f\u3002",
+  "privacyBody10": "\u6280\u672f\u4fe1\u606f\uff1a",
+  "privacyBody9": "\u4f60\u9009\u62e9\u63d0\u4ea4\u7528\u4e8e\u98df\u6750\u8bc6\u522b\u7684\u56fe\u7247\u3002\u8bf7\u907f\u514d\u5728\u7167\u7247\u4e2d\u5305\u542b\u9762\u90e8\u3001\u8eab\u4efd\u8bc1\u660e\u6587\u4ef6\u6216\u5176\u4ed6\u4e2a\u4eba\u4fe1\u606f\u3002",
+  "privacyBody8": "\u53ef\u9009\u7167\u7247\uff1a",
+  "privacyBody7": "\u98df\u6750\u5e93\u4e2d\u7684\u98df\u6750\u53ca\u6570\u91cf\u3001\u996e\u98df\u4e0e\u70f9\u996a\u504f\u597d\u3001\u53a8\u623f\u5907\u6ce8\u3001\u6536\u85cf\u98df\u8c31\u3001\u5df2\u5b8c\u6210\u7684\u9910\u70b9\u53ca\u98df\u6750\u633d\u6551\u7edf\u8ba1\u3002",
+  "privacyBody6": "\u53a8\u623f\u4fe1\u606f\uff1a",
+  "privacyBody5": "Google \u901a\u8fc7 Supabase \u8eab\u4efd\u9a8c\u8bc1\u63d0\u4f9b\u59d3\u540d\u3001\u7535\u5b50\u90ae\u4ef6\u5730\u5740\u548c\u4e2a\u4eba\u8d44\u6599\u6807\u8bc6\u7b26\u7b49\u57fa\u672c\u8d26\u6237\u4fe1\u606f\u3002MichelinReady \u4e0d\u4f1a\u63a5\u6536\u4f60\u7684 Google \u5bc6\u7801\uff0c\u4e5f\u4e0d\u4f1a\u8bf7\u6c42\u8bbf\u95ee\u4f60\u7684 Gmail \u90ae\u4ef6\u3001\u4e91\u7aef\u786c\u76d8\u6587\u4ef6\u6216\u8054\u7cfb\u4eba\u3002",
+  "privacyBody4": "Google \u767b\u5f55\uff08\u53ef\u9009\uff09\uff1a",
+  "privacyBody3": "1. \u6211\u4eec\u5904\u7406\u7684\u4fe1\u606f",
+  "privacyBody2": "MichelinReady \u662f\u4e00\u4e2a\u5b66\u751f\u9ed1\u5ba2\u677e\u9879\u76ee\uff0c\u5229\u7528\u4f60\u5df2\u6709\u7684\u98df\u6750\u63d0\u4f9b\u98df\u8c31\u5efa\u8bae\u3002\u672c\u653f\u7b56\u8bf4\u660e\u5e94\u7528\u4f7f\u7528\u54ea\u4e9b\u4fe1\u606f\u3001\u5982\u4f55\u50a8\u5b58\u8fd9\u4e9b\u4fe1\u606f\uff0c\u4ee5\u53ca\u54ea\u4e9b\u670d\u52a1\u65b9\u4f1a\u63a5\u6536\u8fd9\u4e9b\u4fe1\u606f\u3002",
+  "privacyBody1": "MichelinReady \u00b7 \u6700\u540e\u66f4\u65b0\uff1a2026\u5e7412\u670821\u65e5"
+});
+applyLanguage();
+
+Object.assign(dynamicUiZh, {
+  "Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.": "\u6682\u4e0d\u652f\u6301\u6b64\u4e2d\u6587\u98df\u6750\u540d\u79f0\uff0c\u8bf7\u4f7f\u7528\u5df2\u652f\u6301\u7684\u4e2d\u6587\u540d\u79f0\u6216\u8f93\u5165\u5177\u4f53\u82f1\u6587\u540d\u79f0\u3002",
+  "Some pantry items have the same ingredient identity. Combine or rename them before planning.": "\u90e8\u5206\u98df\u6750\u540d\u79f0\u6307\u5411\u540c\u4e00\u79cd\u98df\u6750\u3002\u8bf7\u5148\u5408\u5e76\u6216\u91cd\u547d\u540d\u518d\u89c4\u5212\u9910\u70b9\u3002",
+  "Use a supported Chinese name or an English ingredient name.": "\u8bf7\u8f93\u5165\u5df2\u652f\u6301\u7684\u4e2d\u6587\u98df\u6750\u540d\u79f0\u6216\u82f1\u6587\u540d\u79f0\u3002",
+  "Examples: \u9e21\u86cb, \u83e0\u83dc, \u756a\u8304. Unrecognised Chinese names must be entered in English.": "\u4f8b\u5982\uff1a\u9e21\u86cb\u3001\u83e0\u83dc\u3001\u756a\u8304\u3002\u6682\u4e0d\u652f\u6301\u7684\u4e2d\u6587\u540d\u79f0\u8bf7\u4f7f\u7528\u82f1\u6587\u3002",
+  "Check unsupported Chinese ingredient names in your pantry before planning.": "\u8bf7\u5148\u68c0\u67e5\u5e76\u4fee\u6539\u98df\u6750\u5e93\u4e2d\u5c1a\u672a\u652f\u6301\u7684\u4e2d\u6587\u98df\u6750\u540d\u79f0\u3002"
+});
+Object.assign(translations.en, { ingredientInputHelp: "Examples: \u9e21\u86cb, \u83e0\u83dc, \u756a\u8304. Unrecognised Chinese names must be entered in English." });
+Object.assign(translations.zh, { ingredientInputHelp: "\u4f8b\u5982\uff1a\u9e21\u86cb\u3001\u83e0\u83dc\u3001\u756a\u8304\u3002\u6682\u4e0d\u652f\u6301\u7684\u4e2d\u6587\u540d\u79f0\u8bf7\u4f7f\u7528\u82f1\u6587\u3002" });
+applyLanguage();
+
+Object.assign(dynamicUiZh, {
+  "AI-assisted Chinese translation. English instructions remain the reference.": "AI \u8f85\u52a9\u4e2d\u6587\u7ffb\u8bd1\u3002\u8bf7\u4ee5\u82f1\u6587\u539f\u59cb\u70f9\u996a\u8bf4\u660e\u4e3a\u51c6\u3002",
+  "Chinese translation unavailable. Showing the original verified English recipe.": "\u6682\u65f6\u65e0\u6cd5\u63d0\u4f9b\u4e2d\u6587\u7ffb\u8bd1\uff0c\u4ee5\u4e0b\u663e\u793a\u539f\u59cb\u5df2\u9a8c\u8bc1\u7684\u82f1\u6587\u98df\u8c31\u3002",
+  "Generate in Chinese mode to request a Chinese translation.": "\u8bf7\u5728\u4e2d\u6587\u6a21\u5f0f\u4e0b\u751f\u6210\u98df\u8c31\uff0c\u4ee5\u83b7\u53d6\u4e2d\u6587\u7ffb\u8bd1\u3002",
+  "Translation accepted": "\u7ffb\u8bd1\u68c0\u67e5\u901a\u8fc7",
+  "Translation unavailable": "\u7ffb\u8bd1\u6682\u4e0d\u53ef\u7528"
+});

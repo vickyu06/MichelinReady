@@ -13,10 +13,10 @@
         rel="stylesheet">
 
     <link rel="stylesheet" href="style.css?v=hub-1">
-    <script src="/i18n.js?v=3" defer></script>
-    <script src="kitchen.js?v=hub-3" defer></script>
-    <script src="accounts.js?v=hub-1" defer></script>
-    <script src="script.js?v=scan-3" defer></script>
+    <script src="/i18n.js?v=6" defer></script>
+    <script src="kitchen.js?v=hub-4" defer></script>
+    <script src="accounts.js?v=hub-2" defer></script>
+    <script src="script.js?v=scan-5" defer></script>
 </head>
 
 <body>
@@ -133,7 +133,7 @@
 
                 <div class="ingredient-entry">
                     <label><span data-i18n="plannerUi5">Ingredient</span>
-                        <input type="text" id="name" maxlength="80" placeholder="e.g. baby spinach" data-i18n-placeholder="plannerUi104">
+                        <input type="text" id="name" maxlength="80" placeholder="e.g. baby spinach" data-i18n-placeholder="plannerUi104" aria-describedby="ingredientInputHelp">
                     </label>
 
                     <label><span data-i18n="plannerUi6">Qty</span>
@@ -162,6 +162,7 @@
                     </button>
                 </div>
 
+                <p id="ingredientInputHelp" class="muted" data-i18n="ingredientInputHelp">Supported Chinese and English ingredient names.</p>
                 <div class="staples">
                     <span class="staples-label" data-i18n="plannerUi43">Pantry basics:</span>
                     <div>

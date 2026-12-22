@@ -263,6 +263,13 @@ object RecipeSchema(bool menu, bool enforceDishCount) => Schema(
     ))
 );
 
+var translationSchema = Schema(
+    ("dishes", ArrayOf(Schema(
+        ("name", Text()), ("description", Text()),
+        ("steps", ArrayOf(Text())), ("upgrade", Text()), ("pairing", Text())
+    )))
+);
+
 var scanSchema = Schema(
     ("ingredients", ArrayOf(Text()))
 );
@@ -540,6 +547,10 @@ static Validation Validate(
     Candidate candidate
 )
 {
+    if (!IngredientNames.TryNormalizePantry(request, out var normalized, out var identityError))
+        return new Validation(false, [identityError], null);
+    request = normalized;
+
     var errors = new List<string>();
 
     var available = request.Ingredients
@@ -636,6 +647,12 @@ static Validation Validate(
 
         string instructionText = string.Join(" ", dish.Steps.Append(dish.Upgrade));
         string recipeText = string.Join(" ", dish.Name, dish.Description, dish.Pairing, instructionText);
+        // Chinese recipe prose is not supported by the existing English text checks yet.
+        if (IngredientNames.ContainsHan(recipeText) ||
+            IngredientNames.ContainsHan(dish.Difficulty) ||
+            dish.Ingredients.Any(item => IngredientNames.ContainsHan(item.Name) || IngredientNames.ContainsHan(item.Unit)))
+            errors.Add("Recipe text and ingredient names must remain in English for validation.");
+
         foreach (var exclusion in excluded)
         {
             if (Mentions(recipeText, exclusion))
@@ -653,7 +670,7 @@ static Validation Validate(
 
         foreach (var ingredient in dish.Ingredients)
         {
-            string name = Clean(ingredient.Name);
+            string name = IngredientNames.Canonical(ingredient.Name);
 
             string unit = Clean(ingredient.Unit);
 
@@ -956,6 +973,7 @@ app.MapPost("/api/plan", async Task<IResult> (
         request.Ingredients.Count is < 1 or > 60 ||
         request.People is < 1 or > 8 ||
         request.OptionId is < 1 or > 3 ||
+        request.Language is not ("en" or "zh") ||
         request.Minutes is < 1 or > 180 ||
         request.Mode is not
             ("Strict" or "Flexible" or
@@ -987,17 +1005,9 @@ app.MapPost("/api/plan", async Task<IResult> (
         });
     }
 
-    bool duplicated = request.Ingredients
-        .GroupBy(item => Clean(item.Name))
-        .Any(group => group.Count() > 1);
-
-    if (duplicated)
-    {
-        return Results.BadRequest(new
-        {
-            error = "Combine duplicate ingredients first."
-        });
-    }
+    if (!IngredientNames.TryNormalizePantry(request, out var normalized, out var identityError))
+        return Results.BadRequest(new { error = identityError });
+    request = normalized;
 
     if (!request.Ingredients.Any(item =>
         item.Quantity > 0 &&
@@ -1086,6 +1096,8 @@ app.MapPost("/api/plan", async Task<IResult> (
         28. Omit a plan if no suitable recipe exists.
         29. Never recommend using spoiled or unsafe food.
         30. Never claim a recipe is medically allergy-safe.
+        31. Return all recipe fields in English, even if custom kitchen notes are in another language.
+            Ingredient names must use the canonical English pantry names.
         """;
 
     // Menu-specific guidance: the inventory is one shared budget, never
@@ -1387,13 +1399,62 @@ app.MapPost("/api/plan", async Task<IResult> (
         .ThenBy(plan => plan.Minutes)
         .ToList();
 
+    // Optional display translation is a single, bounded provider call after validation.
+    // It cannot replace the authoritative English dishes or ingredient allocations.
+    int translationCalls = 0;
+    if (request.Language == "zh" && ranked.Count > 0 && !deadline.IsCancellationRequested)
+    {
+        var original = ranked[0];
+        var exclusions = request.Ingredients.Where(item => item.Condition == "exclude").Select(item => item.Name);
+        using var translationDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        translationDeadline.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            var prepared = original.Dishes.Select(dish => RecipeTranslation.Prepare(dish, exclusions)).ToArray();
+            translationCalls++;
+            var localized = await AskAI<TranslationResponse>(
+                factory,
+                """
+                Translate the supplied English recipe presentation fields into natural Simplified Chinese.
+                You are a translator, not a recipe generator. Keep the exact dish order and step count.
+                Every [[P0]], [[P1]], etc. is a protected ingredient or number/unit expression.
+                Copy every placeholder exactly once in the same order in its own field. Do not translate,
+                remove, duplicate, or add placeholders. Do not add numbers, ingredients, food names,
+                substitutions, times, temperatures, quantities or cooking advice.
+                Preserve empty fields. Do not include commentary or markdown.
+                """,
+                JsonSerializer.Serialize(new { dishes = prepared.Select(dish => dish.Masked()).ToArray() }, json),
+                translationSchema,
+                "michelin_translation",
+                translationDeadline.Token,
+                fastRecipeDraft: provider == "adaption",
+                multiDish: request.Menu
+            );
+            var restored = RecipeTranslation.Restore(prepared, localized);
+            if (restored is not null)
+            {
+                ranked[0] = original with { ChineseDishes = restored };
+                trace.Add(new TraceEntry(0, request.OptionId, "Translation accepted", "Protected display translation passed structural checks."));
+            }
+            else
+                trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable", "Translation did not preserve protected fields. Original English recipe retained."));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            app.Logger.LogInformation("Optional recipe translation failed: {Reason}", ex.GetType().Name);
+            trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable", "Original English recipe retained."));
+        }
+    }
+
     return Results.Ok(new
     {
         plans = ranked,
 
         report = new
         {
-            aiCalls,
+            aiCalls = aiCalls + translationCalls,
+            translationCalls,
             rejectedDrafts,
             repaired,
             accepted = accepted.Count,
@@ -1820,6 +1881,64 @@ app.MapGet("/api/lab", () =>
         "undeclared tofu"
     );
 
+    // Cross-language pantry input must retain the existing deterministic constraints.
+    var bilingual = sample with
+    {
+        Ingredients = [
+            new PantryItem("菠菜", 150, "g", "first"),
+            new PantryItem("花生", 0, "g", "exclude")
+        ]
+    };
+    Test("Chinese pantry alias matches English recipe", bilingual, TwoDishes(90, 60), true, expectedRescue: 100);
+    Test("Chinese alias shares menu quantity budget", bilingual, TwoDishes(100, 60), false, "Insufficient spinach");
+    Test("Duplicate Chinese and English names rejected",
+        bilingual with { Ingredients = [.. bilingual.Ingredients, new PantryItem("spinach", 10, "g", "normal")] },
+        TwoDishes(90, 60), false, "same ingredient identity");
+    Test("Chinese peanut exclusion blocks English peanut butter",
+        bilingual with { Menu = false, Mode = "Discovery" },
+        new Candidate(1, [MakeDish("Spinach", new FoodAmount("spinach", 50, "g"), new FoodAmount("peanut butter", 5, "g"))]),
+        false, "peanut butter is excluded");
+    Test("Chinese exclusion also blocks English recipe text",
+        bilingual with { Menu = false },
+        new Candidate(1, [MakeDish("Spinach", new FoodAmount("spinach", 50, "g"))
+            with { Steps = ["Prepare spinach.", "Cook spinach.", "Add peanuts."] }]),
+        false, "excluded ingredient peanut");
+    Test("Unsupported Chinese names are rejected",
+        bilingual with { Ingredients = [new PantryItem("未知食材", 150, "g", "normal")] },
+        TwoDishes(90, 60), false, "unsupported Chinese");
+    Test("Chinese egg input cannot bypass vegan screening",
+        bilingual with { Menu = false, Mode = "Discovery", Vegan = true,
+            Ingredients = [new PantryItem("鸡蛋", 2, "pieces", "normal")] },
+        new Candidate(1, [MakeDish("Egg", new FoodAmount("eggs", 1, "pieces"))]),
+        false, "vegan preferences");
+    Test("Chinese aliases preserve the original measurement unit",
+        bilingual with { Menu = false },
+        new Candidate(1, [MakeDish("Spinach", new FoodAmount("spinach", 1, "kg"))]),
+        false, "Use g for spinach");
+    Test("Chinese draft prose cannot bypass English text screening",
+        bilingual with { Menu = false },
+        new Candidate(1, [MakeDish("Spinach", new FoodAmount("spinach", 50, "g"))
+            with { Steps = ["Prepare spinach.", "Cook spinach.", "加花生"] }]),
+        false, "must remain in English");
+
+
+var dish = new AiDish("Spinach", "Cook spinach.", 10, "Easy",
+    [new FoodAmount("spinach", 150, "g")],
+    ["Wash spinach.", "Cook spinach for 5 minutes.", "Serve."], "", "");
+var prep = RecipeTranslation.Prepare(dish, ["peanut"]);
+var good = new DishTranslation("[[P0]]", "烹调[[P0]]。",
+    ["清洗[[P0]]。", "烹调[[P0]]持续[[P1]]。", "上菜。"], "", "");
+void Check(string name, DishTranslation value, bool expected) {
+    bool passed = (prep.Restore(value) is not null) == expected;
+    results.Add(new { name, passed, explanation = passed ? "Expected translation check result." : "Unexpected translation check result." });
+}
+Check("Translation keeps all protected tokens and numbers", good, true);
+Check("Reject translated extra known ingredient", good with { Steps = ["清洗[[P0]]。", "烹调[[P0]]持续[[P1]]并加入花生", "上菜"] }, false);
+Check("Reject changed numeric token", good with { Steps = ["清洗[[P0]]。", "烹调[[P0]]10分钟", "上菜"] }, false);
+Check("Reject missing step", good with { Steps = ["清洗[[P0]]。", "上菜"] }, false);
+Check("Reject duplicated token", good with { Name = "[[P0]][[P0]]" }, false);
+Check("Reject extra numeric value", good with { Name = "[[P0]] 200g" }, false);
+
     return Results.Ok(results);
 });
 
@@ -1846,7 +1965,8 @@ record PlanRequest(
     bool Michelin,
     string Cuisine,
     string Custom,
-    int OptionId = 1
+    int OptionId = 1,
+    string Language = "en"
 );
 
 record FoodAmount(
@@ -1902,7 +2022,8 @@ record RecipeResult(
     int Match,
     decimal RescueScore,
     decimal Score,
-    string Explanation
+    string Explanation,
+    List<DishTranslation>? ChineseDishes = null
 );
 
 record Validation(

@@ -11,12 +11,19 @@ const accountSync = (() => {
     let timer = null;
     let switching = false;
     const table = "kitchen_state";
+    let statusMessage = "";
 
     function status(message, retry = false) {
         $("accountStatusBar").hidden = !message;
-        $("accountStatus").textContent = message;
+        statusMessage = message;
+        $("accountStatus").textContent = uiText(message);
         $("accountRetry").hidden = !retry;
     }
+
+    document.addEventListener("michelinready:languagechange", () => {
+        $("accountStatus").textContent = uiText(statusMessage);
+        if (user && !user.email) $("accountName").textContent = uiText("My kitchen");
+    });
 
     function busy(value) {
         switching = value;
@@ -45,7 +52,7 @@ const accountSync = (() => {
         resetKitchenState();
         redraw();
         $("accountName").hidden = !next;
-        $("accountName").textContent = next?.email || "My kitchen";
+        $("accountName").textContent = next?.email || uiText("My kitchen");
         $("accountSignIn").hidden = !!next;
         $("accountSignOut").hidden = !next;
         if (!next) {
@@ -76,7 +83,7 @@ const accountSync = (() => {
                 load();
                 if ((pantry.length || cookingHistory.length || savedRecipes.length ||
                     JSON.stringify(readPreferences()) !== JSON.stringify(defaultPreferences)) &&
-                    !window.confirm("Copy this browser's guest pantry, cooking log, recipes and preferences into your new account?")) {
+                    !window.confirm(uiText("Copy this browser's guest pantry, cooking log, recipes and preferences into your new account?"))) {
                     resetKitchenState();
                 }
                 version = null;
@@ -161,7 +168,7 @@ const accountSync = (() => {
         busy(true);
         try {
             const saved = await flush();
-            if (!saved && !window.confirm("Some kitchen changes have not synced. Sign out and discard these unsaved changes?")) return;
+            if (!saved && !window.confirm(uiText("Some kitchen changes have not synced. Sign out and discard these unsaved changes?"))) return;
             const { error } = await client.auth.signOut({ scope: "local" });
             if (error) throw error;
             await transition(null);

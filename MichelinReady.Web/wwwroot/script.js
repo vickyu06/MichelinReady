@@ -60,7 +60,11 @@ function refresh() {
 
 function addIngredient(name, quantity, unit) {
 
-    name = clean(name);
+    name = canonicalIngredientName(name);
+    if (containsHan(name)) {
+        $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.");
+        return false;
+    }
 
     if (!name || name.length > 80) {
         $("pantryMessage").textContent =
@@ -79,7 +83,7 @@ function addIngredient(name, quantity, unit) {
     }
 
     const existing = pantry.find(
-        item => clean(item.name) === name
+        item => canonicalIngredientName(item.name) === name
     );
 
     if (existing) {
@@ -291,7 +295,7 @@ function renderPantry() {
             <div class="ingredient-top">
                 <div class="name-slot">
                     <button class="ingredient-name-btn" type="button" title="${uiText("Click to rename")}">
-                        ${escapeHtml(item.name)}
+                        ${escapeHtml(ingredientDisplayName(item.name))}
                     </button>
                     ${item.unconfirmed ? `<span class="unconfirmed-tag">${uiText("check qty")}</span>` : ""}
                 </div>
@@ -362,7 +366,12 @@ function renderPantry() {
             input.select();
 
             const commit = () => {
-                const newName = clean(input.value);
+                const newName = canonicalIngredientName(input.value);
+                if (containsHan(newName)) {
+                    $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.");
+                    renderPantry();
+                    return;
+                }
 
                 if (!newName || newName.length > 80) {
                     renderPantry();
@@ -372,7 +381,7 @@ function renderPantry() {
                 const duplicate = pantry.some(
                     (other, otherIndex) =>
                         otherIndex !== index &&
-                        clean(other.name) === newName
+                        canonicalIngredientName(other.name) === newName
                 );
 
                 if (duplicate) {
@@ -531,6 +540,16 @@ async function generate() {
 
     if ($("generate").disabled) return;
 
+    const canonicalNames = pantry.map(item => canonicalIngredientName(item.name));
+    if (canonicalNames.some(containsHan)) {
+        $("status").textContent = uiText("Check unsupported Chinese ingredient names in your pantry before planning.");
+        return;
+    }
+    if (new Set(canonicalNames).size !== canonicalNames.length) {
+        $("status").textContent = uiText("Some pantry items have the same ingredient identity. Combine or rename them before planning.");
+        return;
+    }
+
     if (!pantry.some(item =>
         item.quantity > 0 &&
         item.condition !== "exclude")) {
@@ -573,7 +592,7 @@ async function generate() {
     }
 
     const request = {
-        ingredients: pantry,
+        ingredients: pantry.map(item => ({ ...item, name: canonicalIngredientName(item.name) })),
         people,
         minutes: Number($("minutes").value),
         mode: $("mode").value,
@@ -581,7 +600,8 @@ async function generate() {
         menu: $("menu").checked,
         michelin: $("michelin").checked,
         cuisine: $("cuisine").value,
-        custom: $("custom").value
+        custom: $("custom").value,
+        language: currentLanguage
     };
 
     invalidate();
@@ -634,6 +654,7 @@ async function generate() {
             combined.trace.push(...data.report.trace);
 
             for (const plan of data.plans) {
+                plan.translationRequested = request.language === "zh";
                 const signature = plan.dishes.map(dish => clean(dish.name)).sort().join("|");
                 if (signatures.has(signature)) {
                     combined.trace.push({
@@ -762,7 +783,7 @@ function renderReport(report) {
 
             const success =
                 entry.status === "Accepted" ||
-                entry.status === "Corrected";
+                entry.status === "Corrected" || entry.status === "Translation accepted";
 
             return `
                 <div class="trace-row">
@@ -784,17 +805,17 @@ function ingredientList(items) {
     const prioritySet = new Set(
         pantry
             .filter(p => p.condition === "first")
-            .map(p => clean(p.name))
+            .map(p => canonicalIngredientName(p.name))
     );
 
     return `
         <ul class="cookbook-ingredients">
             ${items.map(item => {
-        const isRescued = prioritySet.has(clean(item.name));
+        const isRescued = prioritySet.has(canonicalIngredientName(item.name));
         return `
                     <li>
                         <span class="ing-name">
-                            ${escapeHtml(item.name)}
+                            ${ingredientNameMarkup(item.name)}
                             ${isRescued ? `<span class="rescue-dot" title="${escapeHtml(uiText("Rescues a 'Use soon' item"))}"></span>` : ""}
                         </span>
                         <span class="ing-qty">
@@ -826,7 +847,7 @@ function utilizationHtml(plan) {
                 ${plan.utilization.map(item => `
                     <div class="rescue-item">
                         <small>
-                            <span>${escapeHtml(item.name)}</span>
+                            <span>${ingredientNameMarkup(item.name)}</span>
                             <span>${item.used}/${item.available} ${uiMarkup(item.unit)} (${item.percentage}%)</span>
                         </small>
                         <div class="progress">
@@ -842,6 +863,29 @@ function utilizationHtml(plan) {
 // =====================================================
 // DISPLAY RECIPES
 // =====================================================
+
+// Localized prose is display-only. English recipe steps remain the cooking reference.
+function localizedRecipeText(original, translated, culinary = false) {
+    const english = culinary ? formatCulinaryText(original) : escapeHtml(original);
+    if (typeof translated !== "string" || !translated.trim()) return english;
+    const chinese = escapeHtml(translated);
+    if (culinary) {
+        return '<span data-recipe-zh lang="zh-Hans"' + (currentLanguage === "zh" ? "" : " hidden") +
+            '>' + chinese + '<br></span><span lang="en">' + english + '</span>';
+    }
+    return '<span data-recipe-zh lang="zh-Hans"' + (currentLanguage === "zh" ? "" : " hidden") +
+        '>' + chinese + '</span><span data-recipe-en lang="en"' + (currentLanguage === "zh" ? " hidden" : "") +
+        '>' + english + '</span>';
+}
+
+function recipeTranslationNote(plan) {
+    const key = plan.chineseDishes
+        ? "AI-assisted Chinese translation. English instructions remain the reference."
+        : plan.translationRequested
+            ? "Chinese translation unavailable. Showing the original verified English recipe."
+            : "Generate in Chinese mode to request a Chinese translation.";
+    return '<p class="muted" data-recipe-zh' + (currentLanguage === "zh" ? "" : " hidden") + '>' + uiMarkup(key) + '</p>';
+}
 
 function renderResults(remaining = 0, warnings = [], trace = []) {
 
@@ -917,15 +961,15 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         const dishCount = plan.dishes.length;
         const dishLabel = dishCount === 1 ? uiMarkup("1 dish") : uiMarkup("{n} courses", { n: dishCount });
 
-        const details = plan.dishes.map(dish => `
+        const details = plan.dishes.map((dish, dishIdx) => `
             <div class="recipe-section">
                 <div class="dish-header">
-                    <h3>${escapeHtml(dish.name)}</h3>
+                    <h3>${localizedRecipeText(dish.name, plan.chineseDishes?.[dishIdx]?.name)}</h3>
                     <span class="badge">${uiMarkup(dish.difficulty)}</span>
                 </div>
 
                 <p class="dish-description">
-                    ${escapeHtml(dish.description)}
+                    ${localizedRecipeText(dish.description, plan.chineseDishes?.[dishIdx]?.description)}
                 </p>
 
                 <div class="dish-columns">
@@ -937,21 +981,21 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
                     <div>
                         <div class="flavor-note">
                             <strong>${uiMarkup("Flavor & balance")}</strong>
-                            <p>${escapeHtml(dish.pairing)}</p>
+                            <p>${localizedRecipeText(dish.pairing, plan.chineseDishes?.[dishIdx]?.pairing)}</p>
                         </div>
 
                         ${$("michelin").checked && dish.upgrade ? `
                             <div class="upgrade">
                                 <strong>${uiMarkup("Chef’s technique & plating")}</strong>
-                                <p>${formatCulinaryText(dish.upgrade)}</p>
+                                <p>${localizedRecipeText(dish.upgrade, plan.chineseDishes?.[dishIdx]?.upgrade, true)}</p>
                             </div>
                         ` : ""}
 
                         <details>
                             <summary>${uiMarkup("Preview method ({n} steps)", { n: dish.steps.length })}</summary>
                             <ol>
-                                ${dish.steps.map(step =>
-            `<li>${formatCulinaryText(step)}</li>`
+                                ${dish.steps.map((step, stepIdx) =>
+            `<li>${localizedRecipeText(step, plan.chineseDishes?.[dishIdx]?.steps?.[stepIdx], true)}</li>`
         ).join("")}
                             </ol>
                         </details>
@@ -977,6 +1021,8 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
             <p class="recipe-rationale">
                 ${escapeHtml(plan.explanation)}
             </p>
+
+            ${recipeTranslationNote(plan)}
 
             ${utilizationHtml(plan)}
 
@@ -1081,10 +1127,10 @@ function startCooking(index) {
     $("cooking").hidden = false;
     $("cookingMessage").textContent = "";
 
-    $("cookingTitle").textContent =
-        activePlan.dishes.map(dish => dish.name).join(" + ");
+    $("cookingTitle").innerHTML =
+        activePlan.dishes.map((dish, dishIdx) => localizedRecipeText(dish.name, activePlan.chineseDishes?.[dishIdx]?.name)).join(" + ");
 
-    $("steps").innerHTML = "";
+    $("steps").innerHTML = recipeTranslationNote(activePlan);
 
     if (activePlan.buy.length) {
 
@@ -1100,11 +1146,11 @@ function startCooking(index) {
         `;
     }
 
-    activePlan.dishes.forEach(dish => {
+    activePlan.dishes.forEach((dish, dishIdx) => {
 
         $("steps").innerHTML += `
             <div class="recipe-section cooking-recipe-section">
-                <h3>${escapeHtml(dish.name)}</h3>
+                <h3>${localizedRecipeText(dish.name, activePlan.chineseDishes?.[dishIdx]?.name)}</h3>
                 ${ingredientList(dish.ingredients)}
             </div>
         `;
@@ -1118,7 +1164,7 @@ function startCooking(index) {
                     <input type="checkbox" class="cook-check">
                     <span class="step-body">
                         <span class="step-num">${String(stepIdx + 1).padStart(2, "0")}</span>
-                        ${formatCulinaryText(step)}
+                        ${localizedRecipeText(step, activePlan.chineseDishes?.[dishIdx]?.steps?.[stepIdx], true)}
                         ${detectedMins
                     ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">${uiMarkup("Set {n}m timer", { n: detectedMins })}</button>`
                     : ""}
@@ -1131,7 +1177,7 @@ function startCooking(index) {
             $("steps").innerHTML += `
                 <div class="upgrade finishing-touch">
                     <strong>${uiMarkup("Chef’s finishing touch")}</strong>
-                    <p>${formatCulinaryText(dish.upgrade)}</p>
+                    <p>${localizedRecipeText(dish.upgrade, activePlan.chineseDishes?.[dishIdx]?.upgrade, true)}</p>
                 </div>
             `;
         }
@@ -1191,7 +1237,7 @@ $("finish").onclick = () => {
 
     for (const required of activePlan.need) {
         const item = pantry.find(ingredient =>
-            clean(ingredient.name) === clean(required.name)
+            canonicalIngredientName(ingredient.name) === canonicalIngredientName(required.name)
         );
 
         if (item && item.condition !== "exclude") {
@@ -1369,12 +1415,12 @@ $("scan").onclick = async () => {
             if (pantry.length >= 60) break;
 
             if (pantry.some(item =>
-                clean(item.name) === clean(name))) {
+                canonicalIngredientName(item.name) === canonicalIngredientName(name))) {
                 continue;
             }
 
             pantry.push({
-                name: clean(name),
+                name: canonicalIngredientName(name),
                 quantity: 1,
                 unit: "pieces",
                 condition: "normal",
@@ -1499,6 +1545,8 @@ $("recipesNav").addEventListener("click", function () {
 document.addEventListener("michelinready:languagechange", () => {
     renderPantry();
     updateMode();
+    document.querySelectorAll("[data-recipe-zh]").forEach(el => el.hidden = currentLanguage !== "zh");
+    document.querySelectorAll("[data-recipe-en]").forEach(el => el.hidden = currentLanguage === "zh");
     $("generate").textContent = uiText(mealGeneration ? "Planning meals & verifying quantities..." : "Plan tonight’s meal →");
     $("apiUsage").textContent = uiFormat("Session requests: {n}", { n: totalRecipeRequests });
     if (document.querySelector(".timer-box")?.classList.contains("timer-done")) {
