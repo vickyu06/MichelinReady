@@ -811,6 +811,10 @@ Object.assign(translations.zh, { ingredientInputHelp: "\u4f8b\u5982\uff1a\u9e21\
 applyLanguage();
 
 Object.assign(dynamicUiZh, {
+  "Some Chinese fields could not be verified. Those fields stay in English; English instructions remain the reference.": "部分中文翻译未通过检查，相关内容将保留英文。请以英文原始烹饪说明为准。",
+  "Translation partial": "部分翻译通过检查",
+  "Translation repair": "翻译修复",
+  "Translation repair unavailable": "部分翻译暂无法修复",
   "AI-assisted Chinese translation. English instructions remain the reference.": "AI \u8f85\u52a9\u4e2d\u6587\u7ffb\u8bd1\u3002\u8bf7\u4ee5\u82f1\u6587\u539f\u59cb\u70f9\u996a\u8bf4\u660e\u4e3a\u51c6\u3002",
   "Chinese translation unavailable. Showing the original verified English recipe.": "\u6682\u65f6\u65e0\u6cd5\u63d0\u4f9b\u4e2d\u6587\u7ffb\u8bd1\uff0c\u4ee5\u4e0b\u663e\u793a\u539f\u59cb\u5df2\u9a8c\u8bc1\u7684\u82f1\u6587\u98df\u8c31\u3002",
   "Generate in Chinese mode to request a Chinese translation.": "\u8bf7\u5728\u4e2d\u6587\u6a21\u5f0f\u4e0b\u751f\u6210\u98df\u8c31\uff0c\u4ee5\u83b7\u53d6\u4e2d\u6587\u7ffb\u8bd1\u3002",

@@ -270,6 +270,11 @@ var translationSchema = Schema(
     )))
 );
 
+object TranslationRepairSchema(IReadOnlyList<RecipeTranslation.RepairTarget> targets) => Schema(
+    ("fields", Schema(targets.Select(target => ($"f{target.Id}",
+        Schema(Enumerable.Range(0, target.Source.Values.Length + 1).Select(i => ($"s{i}", Text())).ToArray()))).ToArray()))
+);
+
 var scanSchema = Schema(
     ("ingredients", ArrayOf(Text()))
 );
@@ -288,7 +293,8 @@ async Task<T> AskAI<T>(
     CancellationToken ct,
     bool fastRecipeDraft = false,
     bool multiDish = false,
-    bool fastPhotoScan = false
+    bool fastPhotoScan = false,
+    bool fastTranslation = false
 )
 {
     if (string.IsNullOrWhiteSpace(apiKey))
@@ -381,7 +387,11 @@ async Task<T> AskAI<T>(
         payload["reasoning_effort"] = scanReasoningEffort;
     }
 
-    string profile = optimizedScan ? $"scan-{scanReasoningEffort}" :
+    // Translation has its own fast profile: no recipe output-token cap.
+    if (provider == "adaption" && fastTranslation)
+        payload["reasoning_effort"] = "none";
+
+    string profile = provider == "adaption" && fastTranslation ? "translation-none" : optimizedScan ? $"scan-{scanReasoningEffort}" :
         optimized ? $"fast-{recipeReasoningEffort}" : "standard";
     request.Content = JsonContent.Create(payload);
     var timer = Stopwatch.StartNew();
@@ -1399,7 +1409,7 @@ app.MapPost("/api/plan", async Task<IResult> (
         .ThenBy(plan => plan.Minutes)
         .ToList();
 
-    // Optional display translation is a single, bounded provider call after validation.
+    // Optional display translation and at most one targeted retry within one bounded deadline.
     // It cannot replace the authoritative English dishes or ingredient allocations.
     int translationCalls = 0;
     if (request.Language == "zh" && ranked.Count > 0 && !deadline.IsCancellationRequested)
@@ -1407,7 +1417,7 @@ app.MapPost("/api/plan", async Task<IResult> (
         var original = ranked[0];
         var exclusions = request.Ingredients.Where(item => item.Condition == "exclude").Select(item => item.Name);
         using var translationDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        translationDeadline.CancelAfter(TimeSpan.FromSeconds(20));
+        translationDeadline.CancelAfter(TimeSpan.FromSeconds(35));
         try
         {
             var prepared = original.Dishes.Select(dish => RecipeTranslation.Prepare(dish, exclusions)).ToArray();
@@ -1415,35 +1425,122 @@ app.MapPost("/api/plan", async Task<IResult> (
             var localized = await AskAI<TranslationResponse>(
                 factory,
                 """
-                Translate the supplied English recipe presentation fields into natural Simplified Chinese.
+                Translate the masked English recipe presentation fields in dishes into natural Simplified Chinese.
+                sourceDishes contains the corresponding unmasked English for semantic context only.
+                Use it to understand what each placeholder represents, especially which ingredient is cooked,
+                which is the cooking medium, and which amount belongs to which ingredient. Never copy its
+                protected ingredient names or numeric values into the output. Output the dishes only.
                 You are a translator, not a recipe generator. Keep the exact dish order and step count.
                 Every [[P0]], [[P1]], etc. is a protected ingredient or number/unit expression.
                 Copy every placeholder exactly once in the same order in its own field. Do not translate,
                 remove, duplicate, or add placeholders. Do not add numbers, ingredients, food names,
                 substitutions, times, temperatures, quantities or cooking advice.
-                Preserve empty fields. Do not include commentary or markdown.
+                Placeholder numbering starts at zero separately in each field. For example,
+                "Cook [[P0]] for [[P1]]." -> "将[[P0]]烹调[[P1]]。". If the entire field is
+                a placeholder, return only that placeholder. Keep empty fields as empty strings.
+                Translate only ordinary prose around the placeholders. For example, if the original says
+                "sauté garlic in 2 tbsp oil" and masked text says "sauté [[P0]] in [[P1]] [[P2]]",
+                return "将[[P0]]放入[[P1]][[P2]]中翻炒", never fry the oil in the garlic.
+                Preserve the original action, ingredient roles, negation, timing and cooking conditions.
+                Do not spell out new numeric values or use an ingredient name outside its placeholders.
+                Output JSON only.
                 """,
-                JsonSerializer.Serialize(new { dishes = prepared.Select(dish => dish.Masked()).ToArray() }, json),
+                JsonSerializer.Serialize(new
+                {
+                    dishes = prepared.Select(dish => dish.Masked()).ToArray(),
+                    sourceDishes = original.Dishes.Select(dish => new
+                    {
+                        dish.Name, dish.Description, dish.Steps, dish.Upgrade, dish.Pairing
+                    }).ToArray()
+                }, json),
                 translationSchema,
                 "michelin_translation",
                 translationDeadline.Token,
-                fastRecipeDraft: provider == "adaption",
-                multiDish: request.Menu
+                fastTranslation: true
             );
-            var restored = RecipeTranslation.Restore(prepared, localized);
-            if (restored is not null)
+            var display = RecipeTranslation.RestoreDisplay(prepared, localized);
+            int beforeLocal = display.AcceptedFields;
+            localized = RecipeTranslation.ApplyKnownSteps(prepared, localized);
+            display = RecipeTranslation.RestoreDisplay(prepared, localized);
+            if (display.AcceptedFields > beforeLocal)
+                trace.Add(new TraceEntry(0, request.OptionId, "Translation local repair", $"Recovered {display.AcceptedFields - beforeLocal} source-matched cooking steps without another AI call."));
+            var repairTargets = RecipeTranslation.FindRepairTargets(prepared, localized);
+            if (repairTargets.Count > 0 && !translationDeadline.IsCancellationRequested)
             {
-                ranked[0] = original with { ChineseDishes = restored };
-                trace.Add(new TraceEntry(0, request.OptionId, "Translation accepted", "Protected display translation passed structural checks."));
+                // Retain the original accepted fields even if the optional repair fails.
+                try
+                {
+                    translationCalls++;
+                    var repair = await AskAI<IndexedTranslationRepairResponse>(
+                        factory,
+                        """
+                        Translate the complete original English field into natural Simplified Chinese,
+                        but return only the text segments around its protected tokens, by named slot.
+                        Each fN field must return the exact s0, s1, ... keys listed in segments.
+                        s0 precedes P0; s1 lies between P0 and P1; the last slot follows the final token.
+                        The server inserts the protected tokens in order, so use their meanings as context.
+                        Preserve ingredient roles, actions, timing, negation and conditions. Do not repeat
+                        protected ingredient names or quantities; do not add food, numbers or advice.
+                        Example: original "sauté garlic in 2 tbsp oil", protected P0=大蒜, P1=2 tbsp,
+                        P2=油. Return {"fields":{"f1":{"s0":"将","s1":"放入","s2":"","s3":"中翻炒"}}}.
+                        Return every required slot even when its translation is empty. JSON only.
+                        """,
+                        JsonSerializer.Serialize(new { fields = repairTargets.Select(target => new
+                        {
+                            field = $"f{target.Id}",
+                            maskedText = target.Source.Text,
+                            originalText = target.Source.OriginalText,
+                            tokens = target.Source.Values.Select((value, i) => new { token = $"P{i}", meaning = value }),
+                            segments = target.Segments.Select((value, i) => new { slot = $"s{i}", text = value }),
+                            target.Reason
+                        }) }, json),
+                        TranslationRepairSchema(repairTargets),
+                        "michelin_translation_repair",
+                        translationDeadline.Token,
+                        fastTranslation: true
+                    );
+                    int before = display.AcceptedFields;
+                    var repairDiagnostics = new List<string>();
+                    localized = RecipeTranslation.ApplyIndexedRepairs(localized, repairTargets, repair.Fields, repairDiagnostics);
+                    display = RecipeTranslation.RestoreDisplay(prepared, localized);
+                    string repairMessage = $"Recovered {display.AcceptedFields - before} of {repairTargets.Count} rejected fields.";
+                    if (repairDiagnostics.Count > 0) repairMessage += " " + string.Join("; ", repairDiagnostics);
+                    trace.Add(new TraceEntry(0, request.OptionId, "Translation repair", repairMessage));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    app.Logger.LogInformation("Optional translation repair failed: {Reason}", ex.GetType().Name);
+                    trace.Add(new TraceEntry(0, request.OptionId, "Translation repair unavailable", "Original accepted fields retained."));
+                }
+            }
+            bool partial = display.Rejections.Count > 0;
+            if (partial)
+                app.Logger.LogInformation("Recipe translation checks: {Accepted}/{Total} fields accepted; {Reasons}",
+                    display.AcceptedFields, display.TotalFields, string.Join("; ", display.Rejections));
+            if (display.Dishes is not null)
+            {
+                ranked[0] = original with { ChineseDishes = display.Dishes, ChineseTranslationPartial = partial };
+                trace.Add(new TraceEntry(0, request.OptionId, partial ? "Translation partial" : "Translation accepted",
+                    partial ? $"{display.AcceptedFields}/{display.TotalFields} fields passed; original English retained for rejected fields. {string.Join("; ", display.Rejections)}"
+                    : "Protected display translation passed structural checks."));
             }
             else
-                trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable", "Translation did not preserve protected fields. Original English recipe retained."));
+                trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable",
+                    $"Original English recipe retained. {string.Join("; ", display.Rejections)}"));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            app.Logger.LogInformation("Optional recipe translation failed: {Reason}", ex.GetType().Name);
-            trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable", "Original English recipe retained."));
+            string reason = ex switch
+            {
+                OperationCanceledException => "translation deadline expired",
+                HttpRequestException http when http.StatusCode is not null => $"provider HTTP {(int)http.StatusCode.Value}",
+                JsonException => "provider returned invalid or truncated structured translation",
+                _ => ex.GetType().Name
+            };
+            app.Logger.LogInformation("Optional recipe translation failed: {Reason}", reason);
+            trace.Add(new TraceEntry(0, request.OptionId, "Translation unavailable", $"Original English recipe retained. {reason}."));
         }
     }
 
@@ -1939,6 +2036,130 @@ Check("Reject missing step", good with { Steps = ["清洗[[P0]]。", "上菜"] }
 Check("Reject duplicated token", good with { Name = "[[P0]][[P0]]" }, false);
 Check("Reject extra numeric value", good with { Name = "[[P0]] 200g" }, false);
 
+void CheckDisplay(string name, DishTranslation input, Func<RecipeTranslation.DisplayResult, bool> condition)
+{
+    var display = RecipeTranslation.RestoreDisplay([prep], new TranslationResponse([input]));
+    bool passed = condition(display);
+    results.Add(new { name, passed, explanation = passed ? "Expected display translation result." : "Unexpected display translation result." });
+}
+CheckDisplay("Full translation keeps every verified field", good,
+    value => value.Dishes is not null && value.AcceptedFields == 5 && value.Rejections.Count == 0);
+CheckDisplay("Only invalid translation field falls back to English", good with { Name = "[[P0]] 200g" },
+    value => value.Dishes is not null && value.Dishes[0].Name == "" && value.Dishes[0].Steps[0].Contains("菠菜") && value.AcceptedFields == 4 && value.Rejections.Count == 1);
+CheckDisplay("Unsafe translated step never enters display", good with { Steps = ["清洗[[P0]]。", "烹调[[P0]]持续[[P1]]并加入花生", "上菜"] },
+    value => value.Dishes is not null && value.Dishes[0].Steps[1] == "" && value.Rejections.Any(reason => reason.Contains("unprotected food mention")));
+CheckDisplay("Wrong step count rejects entire translation", good with { Steps = ["清洗[[P0]]。", "上菜"] },
+    value => value.Dishes is null && value.Rejections.Any(reason => reason.Contains("step count mismatch")));
+CheckDisplay("No accepted fields retains original English", new DishTranslation("", "", ["", "", ""], "", ""),
+    value => value.Dishes is null && value.AcceptedFields == 0);
+
+// Regression based on the real 15.8-second Chinese benchmark: rice/oil shorthand,
+// egg components, poaching and moisture were not covered by literal ingredient masking.
+var friedRiceDish = new AiDish(
+    "Garlic Mushroom & Spinach Fried Rice with Poached Egg",
+    "A savory, textural dish featuring wilted spinach and sautéed mushrooms folded into garlic-infused rice, topped with a perfectly poached egg.",
+    25, "Easy",
+    [new("spinach", 150, "g"), new("mushroom", 200, "g"), new("tomato", 2, "pieces"),
+     new("cooked rice", 400, "g"), new("egg", 3, "pieces"), new("garlic", 4, "cloves"),
+     new("cooking oil", 3, "tbsp"), new("salt", 1.5m, "tsp"), new("black pepper", 0.5m, "tsp"), new("water", 500, "ml")],
+    ["Bring 500 ml water to a gentle simmer in a deep pan, add a pinch of salt, and poach 2 eggs for 3 minutes until whites are set but yolks remain runny, then remove and set aside.",
+     "Slice 200 g mushrooms and 4 cloves garlic; heat 2 tbsp cooking oil in a large wok or skillet over medium-high heat and sauté garlic and mushrooms until golden brown and moisture evaporates.",
+     "Add 150 g spinach and 2 diced tomatoes to the skillet, cooking until spinach wilts and tomatoes soften slightly, about 2 minutes.",
+     "Stir in 400 g cooked rice, breaking up clumps, and season with remaining 1 tbsp oil, 1 tsp salt, and 0.5 tsp black pepper; stir-fry for 4 minutes until rice is heated through and slightly crisp.",
+     "Divide the fried rice between two bowls, top each with a poached egg, and finish with a crack of fresh black pepper."],
+    "Plate the rice in a molded ring for height, place the poached egg precisely on top, and garnish with a fine dusting of black pepper for a clean, restaurant-quality presentation.",
+    "The earthy umami of mushrooms and the fresh acidity of tomatoes balance the rich, creamy yolk and neutral rice base.");
+var friedPrep = RecipeTranslation.Prepare(friedRiceDish, ["peanut"]);
+var friedZh = new DishTranslation("[[P0]]、[[P1]]和[[P2]][[P3]]配[[P4]]",
+    "这道鲜香的菜肴将炒软的[[P0]]和煎香的[[P1]]拌入[[P2]]风味的[[P3]]中，最后放上[[P4]]。",
+    ["将[[P0]][[P1]]在深锅中加热至微沸，加入少许[[P2]]，并[[P3]][[P4]][[P5]]，持续[[P6]]，直至[[P7]]但[[P8]]仍呈流心，捞出备用。",
+     "将[[P0]][[P1]]与[[P2]][[P3]]切片；用中大火在大锅中加热[[P4]][[P5]]，炒香[[P6]]和[[P7]]，至金黄且[[P8]]蒸发。",
+     "将[[P0]][[P1]]和切丁的[[P2]][[P3]]入锅，炒至[[P4]]变软、[[P5]]略软，约[[P6]]。",
+     "拌入[[P0]][[P1]]并打散，再用剩余的[[P2]][[P3]]、[[P4]][[P5]]和[[P6]][[P7]]调味；翻炒[[P8]]至[[P9]]热透且略脆。",
+     "将[[P0]]分装两碗，放上[[P1]]，最后撒上新磨的[[P2]]。"],
+    "用模具将[[P0]]塑成圆形，将[[P1]]放在顶部，再撒上少许[[P2]]。",
+    "[[P0]]的鲜味与[[P1]]的清新酸味，平衡了浓郁[[P2]]的[[P3]]以及清淡的[[P4]]。");
+// Regression values are fixed examples, not a claim that the live AI produced them.
+var friedResult = RecipeTranslation.RestoreDisplay([friedPrep], new TranslationResponse([friedZh]));
+void TranslationRegression(string name, bool passed) => results.Add(new { name, passed, explanation = passed ? "Expected source-grounded translation result." : "Unexpected source-grounded translation result." });
+TranslationRegression("Real recipe fixture accepts all nine safely translated fields", friedResult.Dishes is not null && friedResult.AcceptedFields == 9 && friedResult.Rejections.Count == 0);
+TranslationRegression("Source-authorized rice shorthand and egg technique remain protected", friedPrep.Name.Values.Contains("炒饭") && friedPrep.Name.Values.Contains("水波蛋") && friedPrep.Steps[1].Values.Contains("水分"));
+TranslationRegression("Additional excluded peanut is still rejected", friedPrep.Name.Restore(friedZh.Name + "配花生", out var foodReason) is null && foodReason.Contains("花生"));
+TranslationRegression("Additional cooking water is still rejected", friedPrep.Steps[2].Restore(friedZh.Steps[2] + "并加水") is null);
+TranslationRegression("Extra quantity and reordered placeholders remain rejected", friedPrep.Name.Restore(friedZh.Name + " 2") is null && friedPrep.Name.Restore(friedZh.Name.Replace("[[P0]]", "[[P1]]")) is null);
+
+// Simulate the second live benchmark: only one step reordered its tokens.
+var badSteps = friedZh.Steps.ToList();
+badSteps[0] = badSteps[0].Replace("[[P0]]", "TEMP").Replace("[[P1]]", "[[P0]]").Replace("TEMP", "[[P1]]");
+var reorderDraft = new TranslationResponse([friedZh with { Steps = badSteps }]);
+var targets = RecipeTranslation.FindRepairTargets([friedPrep], reorderDraft);
+TranslationRegression("Only the reordered step is selected for repair", targets.Count == 1 && targets[0].Kind == "step" && targets[0].StepIndex == 0);
+var goodSegments = System.Text.RegularExpressions.Regex.Split(friedZh.Steps[0], @"\[\[P\d+\]\]").ToList();
+var validRepair = new TranslationRepairResponse([new(1, goodSegments)]);
+var repairedDraft = RecipeTranslation.ApplyRepairs(reorderDraft, targets, validRepair);
+var repairedDisplay = RecipeTranslation.RestoreDisplay([friedPrep], repairedDraft);
+TranslationRegression("Segment repair restores all fields and retains previous accepted text", repairedDisplay.AcceptedFields == 9 && repairedDisplay.Rejections.Count == 0 && repairedDraft.Dishes[0].Name == friedZh.Name && repairedDraft.Dishes[0].Steps[1] == friedZh.Steps[1]);
+var contaminated = goodSegments.ToList(); contaminated[0] += "花生";
+TranslationRegression("Repair cannot introduce excluded ingredient", RecipeTranslation.ApplyRepairs(reorderDraft, targets, new([new(1, contaminated)])).Dishes[0].Steps[0] == badSteps[0]);
+var numeric = goodSegments.ToList(); numeric[0] += "5";
+TranslationRegression("Repair cannot introduce a new number", RecipeTranslation.ApplyRepairs(reorderDraft, targets, new([new(1, numeric)])).Dishes[0].Steps[0] == badSteps[0]);
+var injected = goodSegments.ToList(); injected[0] += "[[P1]]";
+TranslationRegression("Repair cannot inject a protected token", RecipeTranslation.ApplyRepairs(reorderDraft, targets, new([new(1, injected)])).Dishes[0].Steps[0] == badSteps[0]);
+TranslationRegression("Wrong repair id or segment count preserves original", RecipeTranslation.ApplyRepairs(reorderDraft, targets, new([new(2, goodSegments)])).Dishes[0].Steps[0] == badSteps[0] && RecipeTranslation.ApplyRepairs(reorderDraft, targets, new([new(1, ["错误"])] )).Dishes[0].Steps[0] == badSteps[0]);
+
+
+// The live benchmark confused caramelization with adding sugar. Only the
+// source-authorized technique is restored; arbitrary sugar remains blocked.
+var caramelDish = friedRiceDish with {
+    Description = "A bowl featuring caramelized mushrooms and wilted spinach.",
+    Steps = ["Add mushrooms to the pan and cook until deeply browned and caramelized, seasoning with 0.5 tsp salt and 0.25 tsp black pepper.",
+        "Slice mushrooms and tomatoes, mince garlic, then sauté garlic in 2 tbsp oil over medium heat until golden and fragrant.", "Serve."]
+};
+var caramelPrep = RecipeTranslation.Prepare(caramelDish, ["sugar", "peanut"]);
+var caramelDescription = "一碗[[P0]]的[[P1]]和炒软的[[P2]]。";
+var caramelStep = "将[[P0]]放入锅中，煎至充分上色并[[P1]]，加入[[P2]][[P3]]和[[P4]][[P5]]调味。";
+TranslationRegression("Source caramelization is not an extra sugar ingredient", caramelPrep.Description.Restore(caramelDescription)?.Contains("焦糖化的蘑菇") == true && caramelPrep.Steps[0].Restore(caramelStep)?.Contains("焦糖化") == true);
+TranslationRegression("Source-authorized caramelization still blocks added sugar", caramelPrep.Steps[0].Restore(caramelStep + "再加糖") is null && caramelPrep.Description.Restore(caramelDescription + "加糖") is null);
+TranslationRegression("Unrequested caramelization is still rejected", caramelPrep.Steps[2].Restore("焦糖化后上菜。") is null);
+var sauteField = caramelPrep.Steps[1];
+var sauteText = sauteField.Restore("将[[P0]]和[[P1]]切片，将[[P2]]切碎，再将[[P3]]放入[[P4]][[P5]]中以中火炒至金黄且散发香味。");
+TranslationRegression("Masked field retains original cooking context", sauteField.OriginalText == caramelDish.Steps[1] && targets[0].Source.OriginalText == friedRiceDish.Steps[0]);
+TranslationRegression("Garlic fried in oil preserves source roles and quantity in fixture", sauteText?.Contains("将大蒜放入2 tbsp油中") == true);
+
+// Previous live benchmark: a long step reordered placeholders and its repair failed.
+var poachDish = friedRiceDish with { Steps = [
+    "Simmer the 500 ml water with 1 tsp salt in a deep pan, then gently poach the 2 eggs for 3-4 minutes until whites are set but yolks remain runny; remove and set aside.",
+    friedRiceDish.Steps[1], friedRiceDish.Steps[2], friedRiceDish.Steps[3], friedRiceDish.Steps[4]] };
+var poachPrep = RecipeTranslation.Prepare(poachDish, ["peanut"]);
+var poachFixed = RecipeTranslation.ApplyKnownSteps([poachPrep], reorderDraft);
+var poachDisplay = RecipeTranslation.RestoreDisplay([poachPrep], poachFixed);
+TranslationRegression("Live poaching instruction can recover locally with all quantities intact", poachDisplay.AcceptedFields == 9 && poachDisplay.Rejections.Count == 0 && poachDisplay.Dishes![0].Steps[0].Contains("500毫升水") && poachDisplay.Dishes[0].Steps[0].Contains("2个鸡蛋") && poachDisplay.Dishes[0].Steps[0].Contains("3-4分钟"));
+var changedPoach = poachDish with { Steps = [poachDish.Steps[0].Replace("remain runny", "are fully cooked"), ..poachDish.Steps.Skip(1)] };
+TranslationRegression("Local poaching template never changes different doneness instructions", RecipeTranslation.ApplyKnownSteps([RecipeTranslation.Prepare(changedPoach, ["peanut"])], reorderDraft).Dishes[0].Steps[0] == badSteps[0]);
+var indexedSlots = goodSegments.Select((value, i) => ($"s{i}", value)).ToDictionary(pair => pair.Item1, pair => pair.value);
+var indexedDiagnostics = new List<string>();
+var indexedDraft = RecipeTranslation.ApplyIndexedRepairs(reorderDraft, targets, new() { ["f1"] = indexedSlots }, indexedDiagnostics);
+TranslationRegression("Indexed repair reconstructs exactly ordered placeholders", RecipeTranslation.RestoreDisplay([friedPrep], indexedDraft).AcceptedFields == 9 && indexedDiagnostics.Count == 0);
+var missingSlot = new Dictionary<string, string>(indexedSlots); missingSlot.Remove("s1"); missingSlot["s99"] = "";
+indexedDiagnostics.Clear();
+TranslationRegression("Wrong indexed repair slots are rejected with specific diagnostics", RecipeTranslation.ApplyIndexedRepairs(reorderDraft, targets, new() { ["f1"] = missingSlot }, indexedDiagnostics).Dishes[0].Steps[0] == badSteps[0] && indexedDiagnostics.Single().Contains("slot count or identity mismatch"));
+var extraSugarSlot = new Dictionary<string, string>(indexedSlots); extraSugarSlot["s0"] += "加糖";
+indexedDiagnostics.Clear();
+TranslationRegression("Indexed repair still blocks additional ingredients", RecipeTranslation.ApplyIndexedRepairs(reorderDraft, targets, new() { ["f1"] = extraSugarSlot }, indexedDiagnostics).Dishes[0].Steps[0] == badSteps[0] && indexedDiagnostics.Single().Contains("unprotected food mention"));
+
+// Display formatting is applied only after the existing guard succeeds.
+var polishedPoach = poachDisplay.Dishes![0].Steps[0];
+TranslationRegression("Chinese display localizes exact volume, teaspoon and duration values", polishedPoach.Contains("500毫升水") && polishedPoach.Contains("1茶匙盐") && polishedPoach.Contains("3-4分钟"));
+var quantityFormatDish = friedRiceDish with { Steps = ["Poach 3 eggs for 3-4 minutes until whites are set.", "Slice 2 tomatoes and heat 1.5 tablespoons of oil.", "Wait 30 seconds at 180°C."] };
+var quantityFormat = RecipeTranslation.Prepare(quantityFormatDish, ["peanut"]);
+var formatStep = quantityFormat.Steps[0].RestoreForDisplay("[[P0]]煮 [[P1]][[P2]]持续 [[P3]]，直至[[P4]]凝固。", out _);
+TranslationRegression("Chinese display adds classifier and removes duplicate cooking words", formatStep == "低温浸煮3个鸡蛋持续3-4分钟，直至蛋白凝固。");
+TranslationRegression("Chinese display does not duplicate a supplied classifier", quantityFormat.Steps[0].RestoreForDisplay("[[P0]][[P1]]个[[P2]]持续[[P3]]，直到[[P4]]。", out _)?.Contains("3个鸡蛋") == true);
+TranslationRegression("Chinese display keeps decimal amounts and tomato counts", quantityFormat.Steps[1].RestoreForDisplay("切片[[P0]][[P1]]，加热[[P2]][[P3]]。", out _) == "切片2个番茄，加热1.5汤匙油。");
+TranslationRegression("Chinese display keeps temperature and duration unchanged in value", quantityFormat.Steps[2].RestoreForDisplay("等待[[P0]]，温度[[P1]]。", out _) == "等待30秒，温度180°C。");
+TranslationRegression("Chinese display formatting cannot bypass quantity validation", quantityFormat.Steps[0].RestoreForDisplay("[[P0]][[P1]][[P2]]持续[[P3]]，直到[[P4]]。再加5个鸡蛋。", out _) is null);
+TranslationRegression("Chinese display removes artificial spacing from dish titles", friedPrep.Name.RestoreForDisplay("[[P0]] [[P1]] 和 [[P2]] [[P3]] 配 [[P4]]", out _) == "大蒜蘑菇和菠菜炒饭配水波蛋");
+
     return Results.Ok(results);
 });
 
@@ -2023,7 +2244,8 @@ record RecipeResult(
     decimal RescueScore,
     decimal Score,
     string Explanation,
-    List<DishTranslation>? ChineseDishes = null
+    List<DishTranslation>? ChineseDishes = null,
+    bool ChineseTranslationPartial = false
 );
 
 record Validation(

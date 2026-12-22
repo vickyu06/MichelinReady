@@ -68,6 +68,19 @@ def run_option(base, label, preferences, details):
     report = result["report"]
     for plan in plans:
         check_plan(plan, preferences)
+        if preferences.get("language") == "zh":
+            translated = plan.get("chineseDishes")
+            if not translated:
+                print("  Chinese translation unavailable (English plan preserved)", flush=True)
+            else:
+                print("  Chinese translation: " + ("partial" if plan.get("chineseTranslationPartial") else "complete"), flush=True)
+                assert len(translated) == len(plan["dishes"]), "Translation dish count mismatch"
+                for original, localized in zip(plan["dishes"], translated):
+                    assert len(localized["steps"]) == len(original["steps"]), "Translation step count mismatch"
+                    if details:
+                        print(f"  中文菜名: {localized['name'] or '[English fallback]'}", flush=True)
+                        for step in localized["steps"]:
+                            print(f"    - {step or '[English fallback]'}", flush=True)
     names = [" + ".join(d["name"] for d in plan["dishes"]) for plan in plans]
     print(f"{label}: {seconds:.1f}s | passed={len(plans)} | "
           f"attempts={report['aiCalls']} | rejected={report['rejectedDrafts']} | "
@@ -85,6 +98,8 @@ def run_option(base, label, preferences, details):
                 for step in dish["steps"]:
                     print(f"    - {step}", flush=True)
                 print(f"  Pairing: {dish['pairing']} | Technique: {dish['upgrade']}", flush=True)
+    if preferences.get("language") == "zh" and (not plans or any(not plan.get("chineseDishes") or plan.get("chineseTranslationPartial") for plan in plans)):
+        raise RuntimeError("Chinese translation is not complete; inspect the trace above.")
     return seconds, names
 
 
@@ -96,6 +111,7 @@ def main():
     mode.add_argument("--menu-only", action="store_true", help="Only test the two-dish rescue menu")
     mode.add_argument("--vegan-only", action="store_true", help="Only test the strict vegan recipe")
     mode.add_argument("--extended", action="store_true", help="Also test vegan and multi-dish modes; consumes additional credits")
+    parser.add_argument("--chinese", action="store_true", help="Request and check the display-only Chinese translation")
     parser.add_argument("--details", action="store_true", help="Print recipe content for human quality review")
     args = parser.parse_args()
     base = args.url.rstrip("/")
@@ -113,6 +129,8 @@ def main():
     batches = [[menu]] if args.menu_only else [[vegan]] if args.vegan_only else [cases]
     if args.extended:
         batches.append([vegan, menu])
+    if args.chinese:
+        batches = [[(label, {**preferences, "language": "zh"}) for label, preferences in batch] for batch in batches]
     results = []
     for batch in batches:
         print(f"Testing {len(batch)} independent AI requests in parallel...", flush=True)

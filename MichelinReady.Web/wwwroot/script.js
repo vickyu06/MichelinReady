@@ -880,7 +880,9 @@ function localizedRecipeText(original, translated, culinary = false) {
 
 function recipeTranslationNote(plan) {
     const key = plan.chineseDishes
-        ? "AI-assisted Chinese translation. English instructions remain the reference."
+        ? (plan.chineseTranslationPartial
+            ? "Some Chinese fields could not be verified. Those fields stay in English; English instructions remain the reference."
+            : "AI-assisted Chinese translation. English instructions remain the reference.")
         : plan.translationRequested
             ? "Chinese translation unavailable. Showing the original verified English recipe."
             : "Generate in Chinese mode to request a Chinese translation.";

@@ -112,24 +112,33 @@ internal static class IngredientNames
     public static string ChineseLabel(string canonical) =>
         Aliases.FirstOrDefault(pair => pair.Value == canonical && ContainsHan(pair.Key)).Key ?? canonical;
 
+    internal static IEnumerable<string> EnglishAliases(string canonical) =>
+        Aliases.Where(pair => pair.Value == canonical && !ContainsHan(pair.Key)).Select(pair => pair.Key);
+
     // Protected placeholders are removed before this screening. It is conservative and not a complete
     // multilingual ingredient or allergy detector; the English original remains the reference.
-    public static bool HasUnprotectedFoodMention(string text, IEnumerable<string> extraNames)
+    public static bool HasUnprotectedFoodMention(string text, IEnumerable<string> extraNames) =>
+        FindUnprotectedFoodMention(text, extraNames) is not null;
+
+    internal static string? FindUnprotectedFoodMention(string text, IEnumerable<string> extraNames)
     {
-        var terms = Aliases.Keys.Concat(Aliases.Values).Concat(extraNames)
+        var terms = Aliases.Keys.Concat(Aliases.Values)
             .Concat(new[] { "chicken", "beef", "pork", "lamb", "fish", "shrimp", "prawn", "tuna",
                 "duck", "turkey", "bacon", "cream", "gelatin", "lard", "ghee",
                 "\u867e", "\u8766", "\u9c7c", "\u9b5a", "\u7f8a\u8089", "\u9e2d\u8089", "\u9d28\u8089",
                 "\u575a\u679c", "\u5805\u679c", "\u674f\u4ec1", "\u8170\u679c", "\u6838\u6843", "\u829d\u9ebb",
                 "\u725b\u6cb9", "\u9c9c\u5976\u6cb9", "\u9bae\u5976\u6cb9" })
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        return terms.Any(term => !string.IsNullOrWhiteSpace(term) && (ContainsHan(term)
+        bool Matches(string term) => !string.IsNullOrWhiteSpace(term) && (ContainsHan(term)
             ? text.Contains(term, StringComparison.Ordinal)
             : System.Text.RegularExpressions.Regex.IsMatch(text,
                 @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(term) +
                 @"(?:s|es)?(?![\p{L}\p{N}])",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase |
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant)));
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+        // Only report curated terms, never echo custom pantry entries into the logs.
+        var known = terms.OrderByDescending(term => term.Length).FirstOrDefault(Matches);
+        return known ?? (extraNames.Any(Matches) ? "custom ingredient" : null);
     }
 
     public static bool TryNormalizePantry(PlanRequest request, out PlanRequest normalized, out string error)
