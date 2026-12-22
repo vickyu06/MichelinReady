@@ -22,7 +22,7 @@ function invalidate() {
         mealGeneration.abort();
         mealGeneration = null;
         $("generate").disabled = false;
-        $("generate").textContent = "Plan tonight’s meal →";
+        $("generate").textContent = uiText("Plan tonight’s meal →");
     }
 
     plans = [];
@@ -181,17 +181,90 @@ document.querySelectorAll("[data-name]")
 // =====================================================
 // DISPLAY AND EDIT INGREDIENTS
 // =====================================================
+function getExpiryStatus(expiryDate) {
+    if (!expiryDate) return null;
+
+    const now = new Date();
+
+    const today = Date.UTC(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate()
+    );
+
+    const expiry = new Date(
+        `${expiryDate}T00:00:00Z`
+    ).getTime();
+
+    if (!Number.isFinite(expiry)) return null;
+
+    const days = Math.round(
+        (expiry - today) / 86400000
+    );
+
+    if (days < 0) {
+        return {
+            label: uiText("Date passed — review item"),
+            type: "expired"
+        };
+    }
+
+    if (days === 0) {
+        return {
+            label: uiText("Date is today"),
+            type: "soon"
+        };
+    }
+
+    return {
+        label: uiFormat(days === 1 ? "{n} day remaining" : "{n} days remaining", { n: days }),
+        type: days <= 3 ? "soon" : "fresh"
+    };
+}
+
+function getExpiryCandidates() {
+    return pantry.filter(item =>
+        item.quantity > 0 &&
+        item.condition === "normal" &&
+        getExpiryStatus(item.expiryDate)?.type === "soon"
+    );
+}
+
+function updateExpiryRescueButton() {
+    const candidates = getExpiryCandidates();
+    const button = $("prioritiseExpiry");
+
+    button.hidden = candidates.length === 0;
+
+    button.textContent =
+        uiFormat(candidates.length === 1 ? "Prioritise {n} approaching-expiry ingredient" : "Prioritise {n} approaching-expiry ingredients", { n: candidates.length });
+}
+
+$("prioritiseExpiry").onclick = () => {
+    const candidates = getExpiryCandidates();
+
+    candidates.forEach(item => {
+        item.condition = "first";
+    });
+
+    refresh();
+
+    $("pantryMessage").textContent =
+        uiFormat("{n} ingredient(s) marked as Use soon.", { n: candidates.length });
+};
 
 function renderPantry() {
 
     $("ingredients").innerHTML = "";
 
+    updateExpiryRescueButton();
+
     if (!pantry.length) {
 
         $("ingredients").innerHTML = `
             <div class="empty">
-                <h3>Nothing on the counter yet</h3>
-                <p>Add ingredients above, scan a photo, or load the sample fridge to test.</p>
+                <h3>${uiText("Nothing on the counter yet")}</h3>
+                <p>${uiText("Add ingredients above, scan a photo, or load the sample fridge to test.")}</p>
             </div>
         `;
 
@@ -199,6 +272,8 @@ function renderPantry() {
     }
 
     pantry.forEach((item, index) => {
+
+        const expiryStatus = getExpiryStatus(item.expiryDate);
 
         const card = document.createElement("div");
 
@@ -215,13 +290,13 @@ function renderPantry() {
         card.innerHTML = `
             <div class="ingredient-top">
                 <div class="name-slot">
-                    <button class="ingredient-name-btn" type="button" title="Click to rename">
+                    <button class="ingredient-name-btn" type="button" title="${uiText("Click to rename")}">
                         ${escapeHtml(item.name)}
                     </button>
-                    ${item.unconfirmed ? `<span class="unconfirmed-tag">check qty</span>` : ""}
+                    ${item.unconfirmed ? `<span class="unconfirmed-tag">${uiText("check qty")}</span>` : ""}
                 </div>
 
-                <button class="remove" type="button" aria-label="Remove ingredient">
+                <button class="remove" type="button" aria-label="${uiText("Remove ingredient")}">
                     ×
                 </button>
             </div>
@@ -233,27 +308,41 @@ function renderPantry() {
                     min="0"
                     max="100000"
                     step="0.001"
-                    aria-label="Available quantity"
+                    aria-label="${uiText("Available quantity")}"
                     value="${escapeHtml(item.quantity)}">
 
-                <select class="unit" aria-label="Unit">
+                <select class="unit" aria-label="${uiText("Unit")}">
                     ${units.map(unit => `
                         <option value="${unit}" ${unit === item.unit ? "selected" : ""}>
-                            ${unit}
+                            ${uiText(unit)}
                         </option>
                     `).join("")}
                 </select>
             </div>
 
-            <div class="condition-pills" role="group" aria-label="Ingredient priority">
+            <label class = "ingredient-expiry">
+                <span>${uiText("Expiry date (optional)")}</span>
+                <input
+                    type="date"
+                    class="expiry-date"
+                    value="${escapeHtml(item.expiryDate || "")}">
+            </label>
+
+            ${expiryStatus ? `
+                <span class="expiry-badge ${expiryStatus.type}">
+                    ${escapeHtml(expiryStatus.label)}
+                </span>
+            ` : ""}
+
+            <div class="condition-pills" role="group" aria-label="${uiText("Ingredient priority")}">
                 <button type="button" data-cond="normal" class="${item.condition === "normal" ? "active" : ""}">
-                    Normal
+                    ${uiText("Normal")}
                 </button>
                 <button type="button" data-cond="first" class="${item.condition === "first" ? "active" : ""}">
-                    Use soon
+                    ${uiText("Use soon")}
                 </button>
                 <button type="button" data-cond="exclude" class="${item.condition === "exclude" ? "active" : ""}">
-                    Exclude
+                    ${uiText("Exclude")}
                 </button>
             </div>
         `;
@@ -326,6 +415,7 @@ function renderPantry() {
             }
             save();
             invalidate();
+            updateExpiryRescueButton();
         };
 
         // Change measurement unit
@@ -333,6 +423,18 @@ function renderPantry() {
             item.unit = event.target.value;
             save();
             invalidate();
+        };
+
+        // Change expiry date
+        card.querySelector(".expiry-date").onchange = event => {
+            if (event.target.value) {
+                item.expiryDate = event.target.value;
+            } else {
+                delete item.expiryDate;
+            }
+
+            save();
+            renderPantry();
         };
 
         // 3-way status pill toggle
@@ -408,7 +510,7 @@ function updateMode() {
     };
 
     $("modeInfo").textContent =
-        descriptions[$("mode").value];
+        uiText(descriptions[$("mode").value]);
 }
 
 preferenceIds.forEach(id => {
@@ -434,7 +536,7 @@ async function generate() {
         item.condition !== "exclude")) {
 
         $("status").textContent =
-            "Add at least one available ingredient with a quantity above 0.";
+            uiText("Add at least one available ingredient with a quantity above 0.");
         return;
     }
 
@@ -445,7 +547,7 @@ async function generate() {
         item.quantity !== round(item.quantity))) {
 
         $("status").textContent =
-            "Check your ingredient quantities (up to 3 decimal places).";
+            uiText("Check your ingredient quantities (up to 3 decimal places).");
         return;
     }
 
@@ -455,7 +557,7 @@ async function generate() {
             item.condition === "first")) {
 
         $("status").textContent =
-            "Flag at least one perishable item as 'Use soon' for Waste Rescue mode.";
+            uiText("Flag at least one perishable item as 'Use soon' for Waste Rescue mode.");
         return;
     }
 
@@ -466,7 +568,7 @@ async function generate() {
         people > 8) {
 
         $("status").textContent =
-            "Choose between 1 and 8 servings.";
+            uiText("Choose between 1 and 8 servings.");
         return;
     }
 
@@ -490,15 +592,14 @@ async function generate() {
     const requestedOptions = Number($("mealOptions").value);
 
     $("generate").disabled = true;
-    $("generate").textContent = "Planning meals & verifying quantities...";
+    $("generate").textContent = uiText("Planning meals & verifying quantities...");
 
     $("results").innerHTML = `
         <div class="loading">
             <div class="spinner"></div>
-            <h2>Drafting tonight’s options</h2>
+            <h2>${uiMarkup("Drafting tonight’s options")}</h2>
             <p class="muted">
-                Each meal is generated and checked independently.
-                Verified recommendations will appear as they finish.
+                ${uiMarkup("Each meal is generated and checked independently. Verified recommendations will appear as they finish.")}
             </p>
         </div>
     `;
@@ -565,7 +666,7 @@ async function generate() {
         completed++;
         combined.accepted = plans.length;
         plans.sort((a, b) => b.score - a.score || a.buy.length - b.buy.length || a.minutes - b.minutes);
-        $("apiUsage").textContent = `Session requests: ${totalRecipeRequests}`;
+        $("apiUsage").textContent = uiFormat("Session requests: {n}", { n: totalRecipeRequests });
         renderReport(combined);
 
         if (plans.length || completed === requestedOptions) {
@@ -575,12 +676,12 @@ async function generate() {
                 $("results").scrollIntoView({ behavior: "smooth" });
             }
         }
-        const progress = `${plans.length} of ${requestedOptions} verified meal options`;
+        const progress = uiFormat("{n} of {total} verified meal options", { n: plans.length, total: requestedOptions });
         $("status").textContent = completed < requestedOptions
-            ? `${progress} ready · ${requestedOptions - completed} still checking…`
+            ? uiFormat("{progress} ready · {n} still checking…", { progress, n: requestedOptions - completed })
             : plans.length < requestedOptions
-                ? `${progress} ready. ${warnings[0] || "Some alternatives did not pass the checks or were duplicates."}`
-                : `${progress} ready.`;
+                ? `${uiFormat("{progress} ready.", { progress })} ${warnings[0] || uiText("Some alternatives did not pass the checks or were duplicates.")}`
+                : uiFormat("{progress} ready.", { progress });
     }
 
     try {
@@ -592,7 +693,7 @@ async function generate() {
         if (mealGeneration === controller) {
             mealGeneration = null;
             $("generate").disabled = false;
-            $("generate").textContent = "Plan tonight’s meal →";
+            $("generate").textContent = uiText("Plan tonight’s meal →");
         }
     }
 }
@@ -651,7 +752,7 @@ function renderReport(report) {
     $("reportStats").innerHTML =
         values.map(([value, label]) => `
             <div class="stat">
-                <small>${label}</small>
+                <small>${uiMarkup(label)}</small>
                 <strong>${value}</strong>
             </div>
         `).join("");
@@ -666,7 +767,7 @@ function renderReport(report) {
             return `
                 <div class="trace-row">
                     <strong class="${success ? "good" : "bad"}">
-                        ${entry.attempt ? `Pass ${entry.attempt} · ` : ""}${entry.id ? `Draft ${entry.id} · ` : ""}${escapeHtml(entry.status)}
+                        ${entry.attempt ? `${uiMarkup("Pass {n}", { n: entry.attempt })} · ` : ""}${entry.id ? `${uiMarkup("Draft {n}", { n: entry.id })} · ` : ""}${uiMarkup(entry.status)}
                     </strong>
                     <p>${escapeHtml(entry.message)}</p>
                 </div>
@@ -694,10 +795,10 @@ function ingredientList(items) {
                     <li>
                         <span class="ing-name">
                             ${escapeHtml(item.name)}
-                            ${isRescued ? `<span class="rescue-dot" title="Rescues a 'Use soon' item"></span>` : ""}
+                            ${isRescued ? `<span class="rescue-dot" title="${escapeHtml(uiText("Rescues a 'Use soon' item"))}"></span>` : ""}
                         </span>
                         <span class="ing-qty">
-                            ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}
+                            ${escapeHtml(item.quantity)} ${uiMarkup(item.unit)}
                         </span>
                     </li>
                 `;
@@ -717,8 +818,8 @@ function utilizationHtml(plan) {
     return `
         <div class="rescue">
             <div class="rescue-header">
-                <strong>${plan.rescueScore}% perishable rescue rate</strong>
-                <small>Share of "Use soon" items cooked in this meal</small>
+                <strong>${plan.rescueScore}% ${uiMarkup("perishable rescue rate")}</strong>
+                <small>${uiMarkup("Share of \"Use soon\" items cooked in this meal")}</small>
             </div>
 
             <div class="rescue-grid">
@@ -726,7 +827,7 @@ function utilizationHtml(plan) {
                     <div class="rescue-item">
                         <small>
                             <span>${escapeHtml(item.name)}</span>
-                            <span>${item.used}/${item.available} ${escapeHtml(item.unit)} (${item.percentage}%)</span>
+                            <span>${item.used}/${item.available} ${uiMarkup(item.unit)} (${item.percentage}%)</span>
                         </small>
                         <div class="progress">
                             <div style="width:${item.percentage}%"></div>
@@ -760,23 +861,23 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
 
         $("results").innerHTML = `
             <div class="panel">
-                <h2>${title}</h2>
-                <p class="muted">${advice}</p>
+                <h2>${uiMarkup(title)}</h2>
+                <p class="muted">${uiMarkup(advice)}</p>
                 ${failures.length ? `
                     <div role="alert">
-                        <strong>AI request issues</strong>
+                        <strong>${uiMarkup("AI request issues")}</strong>
                         <ul>${failures.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
                     </div>` : ""}
                 ${reasons.length ? `
                     <div>
-                        <strong>Why recipes were rejected</strong>
+                        <strong>${uiMarkup("Why recipes were rejected")}</strong>
                         <ul>${reasons.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
                     </div>` : ""}
                 <button id="retry" class="secondary" type="button">
-                    Try again
+                    ${uiMarkup("Try again")}
                 </button>
                 <button id="viewValidation" class="secondary" type="button">
-                    View validation details
+                    ${uiMarkup("View validation details")}
                 </button>
             </div>
         `;
@@ -793,12 +894,12 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
     $("results").innerHTML = `
         <div class="results-header">
             <div>
-                <p class="eyebrow">03 / Verified Recommendations</p>
-                <h2>Recommended for tonight</h2>
-                ${remaining ? `<p class="muted" role="status">${remaining} more option${remaining === 1 ? "" : "s"} being checked…</p>` : ""}
+                <p class="eyebrow">${uiMarkup("03 / Verified Recommendations")}</p>
+                <h2>${uiMarkup("Recommended for tonight")}</h2>
+                ${remaining ? `<p class="muted" role="status">${uiMarkup(remaining === 1 ? "{n} more option being checked…" : "{n} more options being checked…", { n: remaining })}</p>` : ""}
             </div>
             <button id="regenerateTop" class="secondary" type="button" ${remaining ? "disabled" : ""}>
-                ↻ Draft alternatives
+                ${uiMarkup("↻ Draft alternatives")}
             </button>
         </div>
     `;
@@ -806,7 +907,7 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
     $("regenerateTop").onclick = generate;
 
     const servingsCount = Number($("people").value);
-    const servingsLabel = `${servingsCount} ${servingsCount === 1 ? "serving" : "servings"}`;
+    const servingsLabel = uiMarkup(servingsCount === 1 ? "{n} serving" : "{n} servings", { n: servingsCount });
 
     plans.forEach((plan, index) => {
 
@@ -814,13 +915,13 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         card.className = "recipe-card";
 
         const dishCount = plan.dishes.length;
-        const dishLabel = dishCount === 1 ? "1 dish" : `${dishCount} courses`;
+        const dishLabel = dishCount === 1 ? uiMarkup("1 dish") : uiMarkup("{n} courses", { n: dishCount });
 
         const details = plan.dishes.map(dish => `
             <div class="recipe-section">
                 <div class="dish-header">
                     <h3>${escapeHtml(dish.name)}</h3>
-                    <span class="badge">${escapeHtml(dish.difficulty)}</span>
+                    <span class="badge">${uiMarkup(dish.difficulty)}</span>
                 </div>
 
                 <p class="dish-description">
@@ -829,25 +930,25 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
 
                 <div class="dish-columns">
                     <div>
-                        <h4 class="dish-col-title">Ingredients</h4>
+                        <h4 class="dish-col-title">${uiMarkup("Ingredients")}</h4>
                         ${ingredientList(dish.ingredients)}
                     </div>
 
                     <div>
                         <div class="flavor-note">
-                            <strong>Flavor &amp; balance</strong>
+                            <strong>${uiMarkup("Flavor & balance")}</strong>
                             <p>${escapeHtml(dish.pairing)}</p>
                         </div>
 
                         ${$("michelin").checked && dish.upgrade ? `
                             <div class="upgrade">
-                                <strong>Chef’s technique &amp; plating</strong>
+                                <strong>${uiMarkup("Chef’s technique & plating")}</strong>
                                 <p>${formatCulinaryText(dish.upgrade)}</p>
                             </div>
                         ` : ""}
 
                         <details>
-                            <summary>Preview method (${dish.steps.length} steps)</summary>
+                            <summary>${uiMarkup("Preview method ({n} steps)", { n: dish.steps.length })}</summary>
                             <ol>
                                 ${dish.steps.map(step =>
             `<li>${formatCulinaryText(step)}</li>`
@@ -862,15 +963,15 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         card.innerHTML = `
             <div class="recipe-meta-bar">
                 <div class="recipe-meta-left">
-                    <span class="badge">${plan.match}% in pantry</span>
-                    <span>${plan.minutes} min</span>
+                    <span class="badge">${plan.match}% ${uiMarkup("in pantry")}</span>
+                    <span>${plan.minutes} ${uiMarkup("min")}</span>
                     <span>·</span>
                     <span>${servingsLabel}</span>
                     <span>·</span>
                     <span>${dishLabel}</span>
                 </div>
 
-                ${index === 0 ? `<span class="rank-tag">Best fit</span>` : ""}
+                ${index === 0 ? `<span class="rank-tag">${uiMarkup("Best fit")}</span>` : ""}
             </div>
 
             <p class="recipe-rationale">
@@ -883,17 +984,17 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
 
             ${plan.dishes.length > 1 ? `
                 <div class="recipe-section">
-                    <h4 class="dish-col-title">Combined menu quantities</h4>
+                    <h4 class="dish-col-title">${uiMarkup("Combined menu quantities")}</h4>
                     ${ingredientList(plan.need)}
                 </div>
             ` : ""}
 
             ${plan.buy.length ? `
                 <div class="shopping-delta">
-                    <strong>Shopping delta (missing quantities)</strong>
+                    <strong>${uiMarkup("Shopping delta (missing quantities)")}</strong>
                     ${ingredientList(plan.buy)}
                     <button class="secondary copy copy-shopping-list" type="button">
-                        Copy buy-list
+                        ${uiMarkup("Copy buy-list")}
                     </button>
                 </div>
             ` : ""}
@@ -901,13 +1002,13 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
             <div class="recipe-footer-bar">
                 <span class="${plan.buy.length ? "muted" : "good"}">
                     ${plan.buy.length
-                ? `${plan.buy.length} extra item${plan.buy.length === 1 ? "" : "s"} needed before cooking`
-                : "✓ Every quantity is covered by your current inventory"}
+                ? uiMarkup(plan.buy.length === 1 ? "{n} extra item needed before cooking" : "{n} extra items needed before cooking", { n: plan.buy.length })
+                : uiMarkup("✓ Every quantity is covered by your current inventory")}
                 </span>
 
-                <button class="secondary save-recipe" type="button" aria-pressed="false">♡ Save recipe</button>
+                <button class="secondary save-recipe" type="button" aria-pressed="false">${uiMarkup("♡ Save recipe")}</button>
                 <button class="primary start" type="button">
-                    ${plan.buy.length ? "Review & cook →" : "Start cooking →"}
+                    ${uiMarkup(plan.buy.length ? "Review & cook →" : "Start cooking →")}
                 </button>
             </div>
 
@@ -921,7 +1022,7 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
         const saveButton = card.querySelector(".save-recipe");
         function updateSaveButton() {
             const saved = findSavedRecipe(recipe);
-            saveButton.textContent = saved ? "♥ Saved" : "♡ Save recipe";
+            saveButton.innerHTML = uiMarkup(saved ? "♥ Saved" : "♡ Save recipe");
             saveButton.setAttribute("aria-pressed", String(!!saved));
         }
         updateSaveButton();
@@ -949,9 +1050,9 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
 
                 try {
                     await navigator.clipboard.writeText(text);
-                    copyButton.textContent = "✓ Copied to clipboard";
+                    copyButton.innerHTML = uiMarkup("✓ Copied to clipboard");
                 } catch {
-                    copyButton.textContent = "Clipboard unavailable";
+                    copyButton.innerHTML = uiMarkup("Clipboard unavailable");
                 }
             };
         }
@@ -989,11 +1090,11 @@ function startCooking(index) {
 
         $("steps").innerHTML += `
             <div class="shopping-delta">
-                <strong>Missing ingredients check</strong>
+                <strong>${uiMarkup("Missing ingredients check")}</strong>
                 ${ingredientList(activePlan.buy)}
                 <label class="purchase-confirmation">
                     <input type="checkbox" id="purchased">
-                    <span>I picked up these extra quantities</span>
+                    <span>${uiMarkup("I picked up these extra quantities")}</span>
                 </label>
             </div>
         `;
@@ -1019,7 +1120,7 @@ function startCooking(index) {
                         <span class="step-num">${String(stepIdx + 1).padStart(2, "0")}</span>
                         ${formatCulinaryText(step)}
                         ${detectedMins
-                    ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">Set ${detectedMins}m timer</button>`
+                    ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">${uiMarkup("Set {n}m timer", { n: detectedMins })}</button>`
                     : ""}
                     </span>
                 </label>
@@ -1029,7 +1130,7 @@ function startCooking(index) {
         if ($("michelin").checked && dish.upgrade) {
             $("steps").innerHTML += `
                 <div class="upgrade finishing-touch">
-                    <strong>Chef’s finishing touch</strong>
+                    <strong>${uiMarkup("Chef’s finishing touch")}</strong>
                     <p>${formatCulinaryText(dish.upgrade)}</p>
                 </div>
             `;
@@ -1074,17 +1175,19 @@ $("finish").onclick = () => {
 
     if (!checks.length || remaining > 0) {
         $("cookingMessage").textContent =
-            `Check off ${remaining} remaining cooking step${remaining === 1 ? "" : "s"} before completing.`;
+            uiFormat(remaining === 1 ? "Check off {n} remaining cooking step before completing." : "Check off {n} remaining cooking steps before completing.", { n: remaining });
         return;
     }
 
     if (activePlan.buy.length && !$("purchased").checked) {
         $("cookingMessage").textContent =
-            "Confirm above that you picked up the missing ingredients first.";
+            uiText("Confirm above that you picked up the missing ingredients first.");
         return;
     }
 
     $("cookingMessage").textContent = "";
+
+    let priorityWeightGrams = 0;
 
     for (const required of activePlan.need) {
         const item = pantry.find(ingredient =>
@@ -1092,9 +1195,23 @@ $("finish").onclick = () => {
         );
 
         if (item && item.condition !== "exclude") {
+            const previousQuantity = item.quantity;
+
             item.quantity = round(
                 Math.max(0, item.quantity - required.quantity)
             );
+
+            const consumed = previousQuantity - item.quantity;
+
+            if (item.condition === "first" &&
+                required.unit === item.unit) {
+
+                if (item.unit === "g") {
+                    priorityWeightGrams += consumed;
+                } else if (item.unit === "kg") {
+                    priorityWeightGrams += consumed * 1000;
+                }
+            }
         }
     }
 
@@ -1103,6 +1220,7 @@ $("finish").onclick = () => {
         date: new Date().toISOString(),
         servings: Number($("people").value),
         priorityUses: activePlan.first.length,
+        priorityWeightGrams: round(priorityWeightGrams),
         hadPriority: activePlan.utilization.length > 0,
         rescueScore: activePlan.rescueScore,
         noShopping: activePlan.buy.length === 0,
@@ -1113,7 +1231,7 @@ $("finish").onclick = () => {
     refresh();
 
     $("pantryMessage").textContent =
-        "Meal logged — used quantities deducted from your pantry.";
+        uiText("Meal logged — used quantities deducted from your pantry.");
 
     $("mealLogged").hidden = false;
     $("mealLogged").scrollIntoView({ behavior: "smooth" });
@@ -1163,7 +1281,7 @@ $("startTimer").onclick = () => {
         minutes > 180) {
 
         $("cookingMessage").textContent =
-            "Set the timer between 1 and 180 minutes.";
+            uiText("Set the timer between 1 and 180 minutes.");
         return;
     }
 
@@ -1191,7 +1309,7 @@ $("startTimer").onclick = () => {
         if (remaining === 0) {
             clearInterval(timer);
             timer = null;
-            $("timerDisplay").textContent = "Time’s up!";
+            $("timerDisplay").textContent = uiText("Time’s up!");
             if (box) box.classList.add("timer-done");
             playTimerChime();
         }
@@ -1376,6 +1494,16 @@ async function initialize() {
 
 $("recipesNav").addEventListener("click", function () {
     this.href = plans.length > 0 ? "#results" : "#mealSetup";
+});
+
+document.addEventListener("michelinready:languagechange", () => {
+    renderPantry();
+    updateMode();
+    $("generate").textContent = uiText(mealGeneration ? "Planning meals & verifying quantities..." : "Plan tonight’s meal →");
+    $("apiUsage").textContent = uiFormat("Session requests: {n}", { n: totalRecipeRequests });
+    if (document.querySelector(".timer-box")?.classList.contains("timer-done")) {
+        $("timerDisplay").textContent = uiText("Time's up!");
+    }
 });
 
 initialize();

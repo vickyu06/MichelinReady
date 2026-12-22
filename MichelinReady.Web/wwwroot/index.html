@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MichelinReady — Zero-Waste Home Kitchen</title>
+    <title data-i18n="homePageTitle">MichelinReady — Zero-Waste Home Kitchen</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,7 +13,8 @@
         rel="stylesheet">
 
     <link rel="stylesheet" href="style.css?v=hub-1">
-    <script src="kitchen.js?v=hub-1" defer></script>
+    <script src="/i18n.js?v=3" defer></script>
+    <script src="kitchen.js?v=hub-3" defer></script>
     <script src="accounts.js?v=hub-1" defer></script>
     <script src="home.js?v=hub-1" defer></script>
 </head>
@@ -22,41 +23,47 @@
     <header>
         <nav>
             <a class="logo" href="/" data-kitchen-nav>Michelin<span>Ready</span></a>
-            <a href="/plan.html#pantry" data-kitchen-nav>Meal planner</a>
-            <a href="/profile.html#cookbook" data-kitchen-nav>Cookbook</a>
-            <a href="/profile.html#impact" data-kitchen-nav>Cooking log</a>
-            <a href="/plan.html#lab" data-kitchen-nav>Validation</a>
+            <a href="/plan.html#pantry" data-kitchen-nav data-i18n="planner">Meal planner</a>
+            <a href="/profile.html#cookbook" data-kitchen-nav data-i18n="cookbook">Cookbook</a>
+            <a href="/profile.html#impact" data-kitchen-nav data-i18n="cookingLog">Cooking log</a>
+            <a href="/plan.html#lab" data-kitchen-nav data-i18n="validation">Validation</a>
 
             <span class="engine-pill" title="AI Engine Status">
                 <span class="status-dot pulse-dot"></span>
                 <span id="providerStatus">Connecting...</span>
             </span>
-            <button id="accountSignIn" class="account-button" type="button" hidden>Sign in with Google</button>
+            <button id="accountSignIn" class="account-button" type="button" hidden data-i18n="signIn">Sign in with
+                Google</button>
             <a href="/profile.html" id="accountName" class="account-name" data-kitchen-nav hidden></a>
-            <button id="accountSignOut" class="account-button" type="button" hidden>Sign out</button>
+            <button id="accountSignOut" class="account-button" type="button" hidden data-i18n="signOut">Sign
+                out</button>
+            <select id="languageSelect" class="language-select" aria-label="Language / 语言">
+                <option value="en">EN</option>
+                <option value="zh">中文</option>
+            </select>
         </nav>
 
         <div id="accountStatusBar" class="account-status-bar" hidden>
             <span id="accountStatus" role="status" aria-live="polite"></span>
-            <button id="accountRetry" class="account-button" type="button" hidden>Retry</button>
+            <button id="accountRetry" class="account-button" type="button" hidden data-i18n="retry">Retry</button>
         </div>
 
         <section class="hero home-hero">
             <div class="hero-copy anim-rise">
-                <p class="eyebrow">Zero-Waste Home Kitchen</p>
+                <p class="eyebrow" data-i18n="heroEyebrow">Zero-Waste Home Kitchen</p>
                 <h1>
-                    Turn expiring produce into<br>
-                    <em>restaurant-grade dinner.</em>
+                    <span data-i18n="heroTitle">Turn expiring produce into</span><br>
+                    <em data-i18n="heroAccent">restaurant-grade dinner.</em>
                 </h1>
-                <p class="hero-description">
-                    Discover what you can cook with what you already have. 
+                <p class="hero-description" data-i18n="heroDescription">
+                    Discover what you can cook with what you already have.
                     Prioritise perishables and enjoy recipes that respect your ingredients, quantities and preferences.
                 </p>
                 <div class="hero-actions">
-                    <a href="/plan.html#pantry" class="hero-button" data-kitchen-nav>
+                    <a href="/plan.html#pantry" class="hero-button" data-kitchen-nav data-i18n="startCooking">
                         Start cooking →
                     </a>
-                    <a href="/profile.html#cookbook" class="hero-ghost-btn" data-kitchen-nav>
+                    <a href="/profile.html#cookbook" class="hero-ghost-btn" data-kitchen-nav data-i18n="openKitchen">
                         Open my kitchen
                     </a>
                 </div>
@@ -64,17 +71,17 @@
 
             <aside class="hero-ticket anim-float" aria-hidden="true">
                 <div class="ticket-header">
-                    <span>SPECIMEN TICKET</span>
-                    <span>RESCUE MODE</span>
+                    <span data-i18n="sampleTicket">SPECIMEN TICKET</span>
+                    <span data-i18n="rescueMode">RESCUE MODE</span>
                 </div>
-                <div class="ticket-title">Pan-Basted Mushroom &amp; Wilted Spinach Congee</div>
-                <div class="ticket-meta">30 min · 2 servings · 100% on-hand</div>
+                <div class="ticket-title" data-i18n="ticketDish">Pan-Basted Mushroom &amp; Wilted Spinach Congee</div>
+                <div class="ticket-meta" data-i18n="ticketMeta">30 min · 2 servings · 100% on-hand</div>
                 <div class="ticket-items">
-                    <div><span>Spinach (Use soon)</span><strong>150 g</strong></div>
-                    <div><span>Mushrooms (Use soon)</span><strong>200 g</strong></div>
-                    <div><span>Cooked rice</span><strong>400 g</strong></div>
+                    <div><span data-i18n="ticketSpinach">Spinach (Use soon)</span><strong>150 g</strong></div>
+                    <div><span data-i18n="ticketMushroom">Mushrooms (Use soon)</span><strong>200 g</strong></div>
+                    <div><span data-i18n="ticketRice">Cooked rice</span><strong>400 g</strong></div>
                 </div>
-                <div class="ticket-note">
+                <div class="ticket-note" data-i18n="ticketNote">
                     Chef’s finish: crisp garlic oil &amp; soy-deglazed mushroom jus.
                 </div>
             </aside>
@@ -83,63 +90,63 @@
 
     <main class="hub-main">
         <div class="hub-intro anim-rise">
-            <p class="eyebrow">Choose where to begin</p>
-            <h2>Everything in your kitchen, one click away</h2>
+            <p class="eyebrow" data-i18n="chooseBegin">Choose where to begin</p>
+            <h2 data-i18n="hubTitle">Everything in your kitchen, one click away</h2>
         </div>
 
         <section class="hub-grid">
             <a class="hub-card hub-card-featured anim-rise" style="--delay: 0.05s" href="/plan.html#pantry"
                 data-kitchen-nav>
                 <div class="hub-card-top">
-                    <span class="eyebrow">01 / Meal Planner</span>
+                    <span class="eyebrow" data-i18n="plannerLabel">01 / Meal Planner</span>
                     <span class="badge" id="homePantryCount">0 on hand</span>
                 </div>
-                <h3>Plan tonight’s meal</h3>
-                <p>Scan a fridge photo or log ingredients, flag items to use soon, and generate verified recipes with
+                <h3 data-i18n="planMeal">Plan tonight’s meal</h3>
+                <p data-i18n="plannerSummary">Scan a fridge photo or log ingredients, flag items to use soon, and generate verified recipes with
                     step timers.</p>
-                <span class="hub-cta">Open planner →</span>
+                <span class="hub-cta" data-i18n="openPlanner">Open planner →</span>
             </a>
 
             <a class="hub-card anim-rise" style="--delay: 0.12s" href="/profile.html#cookbook" data-kitchen-nav>
                 <div class="hub-card-top">
-                    <span class="eyebrow">02 / Personal Cookbook</span>
+                    <span class="eyebrow" data-i18n="cookbookLabel">02 / Personal Cookbook</span>
                     <span class="badge" id="homeSavedCount">0 saved</span>
                 </div>
-                <h3>Saved recipes</h3>
-                <p>Search and filter your favorite generated dishes by cooking time, course count, or ingredients
+                <h3 data-i18n="savedRecipes">Saved recipes</h3>
+                <p data-i18n="cookbookSummary">Search and filter your favorite generated dishes by cooking time, course count, or ingredients
                     whenever you want to re-cook.</p>
-                <span class="hub-cta">Browse cookbook →</span>
+                <span class="hub-cta" data-i18n="browseCookbook">Browse cookbook →</span>
             </a>
 
             <a class="hub-card anim-rise" style="--delay: 0.19s" href="/profile.html#impact" data-kitchen-nav>
                 <div class="hub-card-top">
-                    <span class="eyebrow">03 / Cooking Log</span>
+                    <span class="eyebrow" data-i18n="logLabel">03 / Cooking Log</span>
                     <span class="badge" id="homeMealCount">0 cooked</span>
                 </div>
-                <h3>History &amp; waste impact</h3>
-                <p>Track completed meals, zero-trip dinners, and average perishable rescue rates with a searchable,
+                <h3 data-i18n="historyImpact">History &amp; waste impact</h3>
+                <p data-i18n="impactSummary">Track completed meals, zero-trip dinners, and average perishable rescue rates with a searchable,
                     scrollable log.</p>
-                <span class="hub-cta">View impact →</span>
+                <span class="hub-cta" data-i18n="viewImpact">View impact →</span>
             </a>
 
             <a class="hub-card hub-card-dark anim-rise" style="--delay: 0.26s" href="/plan.html#lab" data-kitchen-nav>
                 <div class="hub-card-top">
-                    <span class="eyebrow">04 / Engineering Suite</span>
-                    <span class="badge">C# Engine</span>
+                    <span class="eyebrow" data-i18n="engineLabel">04 / Engineering Suite</span>
+                    <span class="badge" data-i18n="engineBadge">C# Engine</span>
                 </div>
-                <h3>Constraint validation lab</h3>
-                <p>Run automated tests verifying allergen exclusions, unit math, and quantity budgets against synthetic
+                <h3 data-i18n="validationLab">Constraint validation lab</h3>
+                <p data-i18n="validationSummary">Run automated tests verifying allergen exclusions, unit math, and quantity budgets against synthetic
                     AI drafts.</p>
-                <span class="hub-cta">Run validation suite →</span>
+                <span class="hub-cta" data-i18n="runValidation">Run validation suite →</span>
             </a>
         </section>
     </main>
 
     <footer>
         <strong>MichelinReady</strong>
-        <p>Practical home cooking built around reducing household food waste.</p>
-        <small>Always verify allergen labels and food safety before serving.</small>
-        <p><a href="/privacy.html" data-kitchen-nav>Privacy policy</a></p>
+        <p data-i18n="footerDescription">Practical home cooking built around reducing household food waste.</p>
+        <small data-i18n="footerSafety">Always verify allergen labels and food safety before serving.</small>
+        <p><a href="/privacy.html" data-kitchen-nav data-i18n="privacy">Privacy policy</a></p>
     </footer>
 </body>
 

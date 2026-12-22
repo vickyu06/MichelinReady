@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Privacy Policy | MichelinReady</title>
     <link rel="stylesheet" href="/style.css?v=hub-1">
+    <script src="/i18n.js?v=3" defer></script>
     <script src="/privacy.js?v=hub-1" defer></script>
 </head>
 
@@ -13,13 +14,17 @@
     <header>
         <nav>
             <a class="logo" href="/">Michelin<span>Ready</span></a>
-            <a href="/plan.html">Recipe workspace</a>
-            <a href="/profile.html">My kitchen</a>
+            <a href="/plan.html" data-i18n="plannerUi140">Recipe workspace</a>
+            <a href="/profile.html" data-i18n="myKitchen">My kitchen</a>
+            <select id="languageSelect" class="language-select" aria-label="Language / 语言">
+                <option value="en">EN</option>
+                <option value="zh">中文</option>
+            </select>
         </nav>
     </header>
     <main class="privacy-main">
         <article class="panel privacy-document">
-            <h1>Privacy Policy</h1>
+            <h1 data-i18n="privacy">Privacy Policy</h1>
             <p class="muted">MichelinReady · Last updated December 21, 2026</p>
             <p>MichelinReady is a student hackathon project that suggests recipes using ingredients you already have.
                 This policy explains what information the application uses, how it is stored and who receives it.</p>
@@ -99,8 +104,8 @@
     </main>
     <footer>
         <strong>MichelinReady</strong>
-        <p><a href="/plan.html">Return to recipe workspace</a></p>
-        <p><a href="/privacy.html">Privacy policy</a></p>
+        <p><a href="/plan.html" data-i18n="plannerUi141">Return to recipe workspace</a></p>
+        <p><a href="/privacy.html" data-i18n="privacy">Privacy policy</a></p>
     </footer>
 </body>
 

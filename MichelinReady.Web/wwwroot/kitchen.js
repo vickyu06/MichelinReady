@@ -276,18 +276,18 @@ function toggleSavedRecipe(recipe) {
     const existing = findSavedRecipe(recipe);
     if (existing) {
         savedRecipes = savedRecipes.filter(entry => entry.id !== existing.id);
-        $("cookbookMessage").textContent = "Recipe removed from your cookbook.";
+        $("cookbookMessage").textContent = uiText("Recipe removed from your cookbook.");
     } else {
         // Keep enough headroom for the server's one-megabyte cookbook limit.
         const entry = { id: crypto.randomUUID(), date: new Date().toISOString(), recipe };
         const updated = [entry, ...savedRecipes];
         if (new TextEncoder().encode(JSON.stringify(updated)).length > 800000) {
-            $("cookbookMessage").textContent = "Cookbook is full. Remove a saved recipe before adding another.";
+            $("cookbookMessage").textContent = uiText("Cookbook is full. Remove a saved recipe before adding another.");
             $("cookbookMessage").scrollIntoView({ behavior: "smooth" });
             return;
         }
         savedRecipes = updated;
-        $("cookbookMessage").textContent = "Recipe added to your cookbook.";
+        $("cookbookMessage").textContent = uiText("Recipe added to your cookbook.");
     }
     save();
     renderCookbook();
@@ -296,11 +296,11 @@ function toggleSavedRecipe(recipe) {
 
 function recipeDetails(recipe) {
     return `<details class="saved-recipe-details">
-        <summary>View recipe · ${escapeHtml(recipe.minutes)} min · ${escapeHtml(recipe.servings)} servings</summary>
+        <summary>${uiText("View recipe")} · ${escapeHtml(recipe.minutes)} ${uiText("min")} · ${escapeHtml(recipe.servings)} ${uiText("servings")}</summary>
         ${recipe.dishes.map(dish => `<div class="saved-dish">
             <h3>${escapeHtml(dish.name)}</h3>
             <p>${escapeHtml(dish.description)}</p>
-            <h4>Ingredients</h4>
+            <h4>${uiText("Ingredients")}</h4>
             <ul class="cookbook-ingredients">${dish.ingredients.map(item =>
         `<li>
     <span class="ing-name">${escapeHtml(item.name)}</span>
@@ -308,17 +308,17 @@ function recipeDetails(recipe) {
         ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}
     </span>
 </li>`).join("")}</ul>
-            <h4>Method</h4>
+            <h4>${uiText("Method")}</h4>
             <ol>${dish.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
             ${dish.pairing ? `
     <div class="flavor-note">
-        <strong>Flavor &amp; balance</strong>
+        <strong>${uiText("Flavor & balance")}</strong>
         <p>${escapeHtml(dish.pairing)}</p>
     </div>
 ` : ""}
             ${dish.upgrade ? `
     <div class="upgrade">
-        <strong>Chef's technique</strong>
+        <strong>${uiText("Chef's technique")}</strong>
         <p>${escapeHtml(dish.upgrade)}</p>
     </div>
 ` : ""}
@@ -357,16 +357,16 @@ function renderCookbook() {
 
     $("savedRecipeCount").textContent =
         list.length === savedRecipes.length
-            ? `${savedRecipes.length} saved`
-            : `${list.length} of ${savedRecipes.length} shown`;
+            ? uiFormat("{n} saved", { n: savedRecipes.length })
+            : uiFormat("{n} of {total} shown", { n: list.length, total: savedRecipes.length });
 
     container.innerHTML = "";
     const moreBtn = $("cookbookMore");
 
     if (!list.length) {
         container.innerHTML = `<p class="muted">${savedRecipes.length
-            ? "No saved recipes match your search or filter."
-            : "No saved recipes yet. Generate a meal and select Save recipe to start your collection."}</p>`;
+            ? uiText("No saved recipes match your search or filter.")
+            : uiText("No saved recipes yet. Generate a meal and select Save recipe to start your collection.")}</p>`;
         if (moreBtn) moreBtn.hidden = true;
         return;
     }
@@ -376,8 +376,8 @@ function renderCookbook() {
         const card = document.createElement("article");
         card.className = "saved-recipe-card";
         card.innerHTML = `<div class="heading-row"><strong>${escapeHtml(entry.recipe.dishes.map(dish => dish.name).join(" + "))}</strong>
-            <button type="button" class="secondary remove-saved">Remove</button></div>
-            <p class="muted">Saved ${escapeHtml(new Date(entry.date).toLocaleDateString())} · ${entry.recipe.minutes} min · ${entry.recipe.servings} servings</p>
+            <button type="button" class="secondary remove-saved">${uiText("Remove")}</button></div>
+            <p class="muted">${uiText("Saved")} ${escapeHtml(new Date(entry.date).toLocaleDateString())} · ${entry.recipe.minutes} ${uiText("min")} · ${entry.recipe.servings} ${uiText("servings")}</p>
             ${recipeDetails(entry.recipe)}`;
         card.querySelector(".remove-saved").onclick = () => toggleSavedRecipe(entry.recipe);
         container.appendChild(card);
@@ -400,6 +400,20 @@ function renderImpact() {
     if (!$("impact")) return;
 
     const mealCount = cookingHistory.length;
+
+    const measuredMeals = cookingHistory.filter(meal =>
+        Number.isFinite(meal.priorityWeightGrams) &&
+        meal.priorityWeightGrams >= 0
+    );
+
+    const totalRescuedGrams = measuredMeals.reduce(
+        (total, meal) => total + meal.priorityWeightGrams,
+        0
+    );
+
+    $("rescuedWeight").textContent = measuredMeals.length
+        ? `${(totalRescuedGrams / 1000).toFixed(3)} kg`
+        : "—";
 
     const priorityUses = cookingHistory.reduce(
         (total, meal) => total + meal.priorityUses,
@@ -435,8 +449,8 @@ function renderImpact() {
 
     $("impactMessage").textContent =
         mealCount
-            ? "Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal."
-            : "Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.";
+            ? uiText("Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal.")
+            : uiText("Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.");
 
     const hQuery = clean($("historySearch")?.value || "");
     const hFilter = $("historyFilter")?.value || "all";
@@ -456,18 +470,18 @@ function renderImpact() {
                 <strong>${escapeHtml(meal.name)}</strong>
                 <p class="muted">
                     ${new Date(meal.date).toLocaleDateString()}
-                    · ${escapeHtml(meal.servings)} servings
-                    · ${meal.noShopping ? "Zero extra shopping" : "Used shopping delta"}
+                    · ${escapeHtml(meal.servings)} ${uiText("servings")}
+                    · ${meal.noShopping ? uiText("Zero extra shopping") : uiText("Used shopping delta")}
                 </p>
                 ${validRecipeSnapshot(meal.recipe) ? recipeDetails(meal.recipe) : ""}
                 ${meal.hadPriority ? `
                     <p class="good">
-                        ${escapeHtml(meal.rescueScore)}% perishable rescue rate
+                        ${escapeHtml(meal.rescueScore)}% ${uiText("perishable rescue rate")}
                     </p>
                 ` : ""}
             </div>
         `).join("")
-        : `<p class="muted">${cookingHistory.length ? "No meals match your search or filter." : "No cooked meals logged yet."}</p>`;
+        : `<p class="muted">${cookingHistory.length ? uiText("No meals match your search or filter.") : uiText("No cooked meals logged yet.")}</p>`;
 
     const historyMoreBtn = $("historyMore");
     if (historyMoreBtn) {

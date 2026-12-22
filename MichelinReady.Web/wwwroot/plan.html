@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MichelinReady — Zero-Waste Home Kitchen</title>
+    <title data-i18n="plannerUi14">MichelinReady — Zero-Waste Home Kitchen</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,9 +13,10 @@
         rel="stylesheet">
 
     <link rel="stylesheet" href="style.css?v=hub-1">
-    <script src="kitchen.js?v=hub-1" defer></script>
+    <script src="/i18n.js?v=3" defer></script>
+    <script src="kitchen.js?v=hub-3" defer></script>
     <script src="accounts.js?v=hub-1" defer></script>
-    <script src="script.js?v=scan-1" defer></script>
+    <script src="script.js?v=scan-3" defer></script>
 </head>
 
 <body>
@@ -23,46 +24,50 @@
     <header>
         <nav>
             <a class="logo" href="/" data-kitchen-nav>Michelin<span>Ready</span></a>
-            <a href="/" data-kitchen-nav>Home</a>
-            <a href="#pantry">Pantry</a>
-            <a href="#results">Recipes</a>
-            <a href="/profile.html#cookbook" data-kitchen-nav>Cookbook</a>
-            <a href="/profile.html#impact" data-kitchen-nav>Cooking log</a>
-            <a href="#lab">Validation</a>
+            <a href="/" data-kitchen-nav data-i18n="home">Home</a>
+            <a href="#pantry" data-i18n="pantry">Pantry</a>
+            <a href="#results" data-i18n="recipes">Recipes</a>
+            <a href="/profile.html#cookbook" data-kitchen-nav data-i18n="cookbook">Cookbook</a>
+            <a href="/profile.html#impact" data-kitchen-nav data-i18n="cookingLog">Cooking log</a>
+            <a href="#lab" data-i18n="validation">Validation</a>
 
             <span class="engine-pill" title="AI Engine Status">
                 <span class="status-dot"></span>
                 <span id="providerStatus">Connecting...</span>
                 <small id="modelStatus" hidden></small>
             </span>
-            <button id="accountSignIn" class="account-button" type="button" hidden>Sign in with Google</button>
+            <button id="accountSignIn" class="account-button" type="button" hidden data-i18n="signIn">Sign in with Google</button>
             <a href="/profile.html" id="accountName" class="account-name" data-kitchen-nav hidden></a>
-            <button id="accountSignOut" class="account-button" type="button" hidden>Sign out</button>
+            <button id="accountSignOut" class="account-button" type="button" hidden data-i18n="signOut">Sign out</button>
+            <select id="languageSelect" class="language-select" aria-label="Language / 语言">
+                <option value="en">EN</option>
+                <option value="zh">中文</option>
+            </select>
         </nav>
         <div id="accountStatusBar" class="account-status-bar" hidden>
             <span id="accountStatus" role="status" aria-live="polite"></span>
-            <button id="accountRetry" class="account-button" type="button" hidden>Retry</button>
+            <button id="accountRetry" class="account-button" type="button" hidden data-i18n="retry">Retry</button>
         </div>
 
         <section class="hero">
             <div class="hero-copy">
-                <p class="eyebrow">Zero-Waste Home Kitchen</p>
+                <p class="eyebrow" data-i18n="plannerUi15">Zero-Waste Home Kitchen</p>
 
                 <h1>
-                    Turn expiring produce into<br>
-                    <em>restaurant-grade dinner.</em>
+                    <span data-i18n="plannerUi1">Turn expiring produce into</span><br>
+                    <em data-i18n="plannerUi16">restaurant-grade dinner.</em>
                 </h1>
 
-                <p class="hero-description">
+                <p class="hero-description" data-i18n="plannerUi17">
                     Log what’s sitting on your shelf, prioritize what needs rescuing tonight,
                     and cook quantity-verified recipes without an extra store run.
                 </p>
 
-                <p class="account-privacy-note">Sign in to save your kitchen and recipes across devices. Guest mode is
-                    always available. <a href="/privacy.html">Privacy policy</a></p>
+                <p class="account-privacy-note"><span data-i18n="plannerUi2">Sign in to save your kitchen and recipes across devices. Guest mode is
+                    always available.</span> <a href="/privacy.html" data-i18n="privacy">Privacy policy</a></p>
 
                 <div class="hero-actions">
-                    <a href="#pantry" class="hero-button">
+                    <a href="#pantry" class="hero-button" data-i18n="plannerUi18">
                         Open my pantry
                     </a>
                 </div>
@@ -70,17 +75,17 @@
 
             <aside class="hero-ticket" aria-hidden="true">
                 <div class="ticket-header">
-                    <span>SPECIMEN TICKET</span>
-                    <span>RESCUE MODE</span>
+                    <span data-i18n="plannerUi19">SPECIMEN TICKET</span>
+                    <span data-i18n="plannerUi20">RESCUE MODE</span>
                 </div>
-                <div class="ticket-title">Pan-Basted Mushroom &amp; Wilted Spinach Congee</div>
-                <div class="ticket-meta">30 min · 2 servings · 100% on-hand</div>
+                <div class="ticket-title" data-i18n="plannerUi21">Pan-Basted Mushroom &amp; Wilted Spinach Congee</div>
+                <div class="ticket-meta" data-i18n="plannerUi22">30 min · 2 servings · 100% on-hand</div>
                 <div class="ticket-items">
-                    <div><span>Spinach (Use soon)</span><strong>150 g</strong></div>
-                    <div><span>Mushrooms (Use soon)</span><strong>200 g</strong></div>
-                    <div><span>Cooked rice</span><strong>400 g</strong></div>
+                    <div><span data-i18n="plannerUi23">Spinach (Use soon)</span><strong>150 g</strong></div>
+                    <div><span data-i18n="plannerUi24">Mushrooms (Use soon)</span><strong>200 g</strong></div>
+                    <div><span data-i18n="plannerUi25">Cooked rice</span><strong>400 g</strong></div>
                 </div>
-                <div class="ticket-note">
+                <div class="ticket-note" data-i18n="plannerUi26">
                     Chef’s finish: crisp garlic oil &amp; soy-deglazed mushroom jus.
                 </div>
             </aside>
@@ -97,29 +102,28 @@
 
                 <div class="heading-row">
                     <div>
-                        <p class="eyebrow">01 / Kitchen Inventory</p>
-                        <h2>What’s on hand?</h2>
+                        <p class="eyebrow" data-i18n="plannerUi27">01 / Kitchen Inventory</p>
+                        <h2 data-i18n="plannerUi28">What’s on hand?</h2>
                     </div>
 
-                    <button class="secondary" id="demo" type="button">
+                    <button class="secondary" id="demo" type="button" data-i18n="plannerUi29">
                         Load sample fridge
                     </button>
                 </div>
 
                 <p class="muted">
-                    Add ingredients below and flag perishables as <strong>Use soon</strong> so recipes use them up
-                    first.
-                </p>
+                    <span data-i18n="plannerUi3">Add ingredients below and flag perishables as</span> <strong data-i18n="plannerUi30">Use soon</strong> <span data-i18n="plannerUi4">so recipes use them up
+                    first.</span></p>
 
                 <div class="upload">
                     <div class="upload-header">
-                        <strong>Scan counter or fridge photo</strong>
-                        <small>JPG or PNG under 4 MB · reviewed before cooking</small>
+                        <strong data-i18n="plannerUi31">Scan counter or fridge photo</strong>
+                        <small data-i18n="plannerUi32">JPG or PNG under 4 MB · reviewed before cooking</small>
                     </div>
 
                     <div class="upload-controls">
                         <input type="file" id="photo" accept="image/jpeg,image/png">
-                        <button class="secondary" id="scan" type="button">
+                        <button class="secondary" id="scan" type="button" data-i18n="plannerUi33">
                             Scan photo
                         </button>
                     </div>
@@ -128,57 +132,58 @@
                 </div>
 
                 <div class="ingredient-entry">
-                    <label>
-                        Ingredient
-                        <input type="text" id="name" maxlength="80" placeholder="e.g. baby spinach">
+                    <label><span data-i18n="plannerUi5">Ingredient</span>
+                        <input type="text" id="name" maxlength="80" placeholder="e.g. baby spinach" data-i18n-placeholder="plannerUi104">
                     </label>
 
-                    <label>
-                        Qty
+                    <label><span data-i18n="plannerUi6">Qty</span>
                         <input type="number" id="quantity" min="0" step="0.001" value="1">
                     </label>
 
-                    <label>
-                        Unit
+                    <label><span data-i18n="plannerUi7">Unit</span>
                         <select id="unit">
                             <option value="g">g</option>
                             <option value="kg">kg</option>
                             <option value="ml">ml</option>
                             <option value="l">l</option>
-                            <option value="pieces">pcs</option>
-                            <option value="cloves">cloves</option>
-                            <option value="cups">cups</option>
-                            <option value="tbsp">tbsp</option>
-                            <option value="tsp">tsp</option>
-                            <option value="slices">slices</option>
-                            <option value="bunches">bunches</option>
-                            <option value="cans">cans</option>
+                            <option value="pieces" data-i18n="plannerUi34">pcs</option>
+                            <option value="cloves" data-i18n="plannerUi35">cloves</option>
+                            <option value="cups" data-i18n="plannerUi36">cups</option>
+                            <option value="tbsp" data-i18n="plannerUi37">tbsp</option>
+                            <option value="tsp" data-i18n="plannerUi38">tsp</option>
+                            <option value="slices" data-i18n="plannerUi39">slices</option>
+                            <option value="bunches" data-i18n="plannerUi40">bunches</option>
+                            <option value="cans" data-i18n="plannerUi41">cans</option>
                         </select>
                     </label>
 
-                    <button id="add" class="secondary" type="button">
+                    <button id="add" class="secondary" type="button" data-i18n="plannerUi42">
                         + Add
                     </button>
                 </div>
 
                 <div class="staples">
-                    <span class="staples-label">Pantry basics:</span>
+                    <span class="staples-label" data-i18n="plannerUi43">Pantry basics:</span>
                     <div>
-                        <button type="button" data-name="salt" data-unit="tsp">+ Salt</button>
-                        <button type="button" data-name="black pepper" data-unit="tsp">+ Pepper</button>
-                        <button type="button" data-name="cooking oil" data-unit="tbsp">+ Oil</button>
-                        <button type="button" data-name="sugar" data-unit="tsp">+ Sugar</button>
-                        <button type="button" data-name="garlic" data-unit="cloves">+ Garlic</button>
-                        <button type="button" data-name="water" data-unit="ml">+ Water</button>
-                        <button type="button" data-name="soy sauce" data-unit="tbsp">+ Soy sauce</button>
+                        <button type="button" data-name="salt" data-unit="tsp" data-i18n="plannerUi44">+ Salt</button>
+                        <button type="button" data-name="black pepper" data-unit="tsp" data-i18n="plannerUi45">+ Pepper</button>
+                        <button type="button" data-name="cooking oil" data-unit="tbsp" data-i18n="plannerUi46">+ Oil</button>
+                        <button type="button" data-name="sugar" data-unit="tsp" data-i18n="plannerUi47">+ Sugar</button>
+                        <button type="button" data-name="garlic" data-unit="cloves" data-i18n="plannerUi48">+ Garlic</button>
+                        <button type="button" data-name="water" data-unit="ml" data-i18n="plannerUi49">+ Water</button>
+                        <button type="button" data-name="soy sauce" data-unit="tbsp" data-i18n="plannerUi50">+ Soy sauce</button>
                     </div>
                 </div>
 
                 <p id="pantryMessage" aria-live="polite"></p>
 
+                <button id="prioritiseExpiry" class="secondary expiry-rescue-button" type="button" hidden data-i18n="plannerUi51">
+                    Prioritise expiring ingredients
+                </button>
+
                 <div id="ingredients" class="ingredient-grid"></div>
 
-                <button id="clear" class="text-button" type="button">
+                <button id="clear" class="text-button" type="button" data-i18n="plannerUi52">
                     Clear all items
                 </button>
 
@@ -187,92 +192,86 @@
             <!-- RIGHT: COOKING PREFERENCES -->
             <section class="panel preferences-panel" id="mealSetup">
 
-                <p class="eyebrow">02 / Meal Setup</p>
-                <h2>Tonight’s constraints</h2>
+                <p class="eyebrow" data-i18n="plannerUi53">02 / Meal Setup</p>
+                <h2 data-i18n="plannerUi54">Tonight’s constraints</h2>
 
                 <div class="preferences">
-                    <label class="full-span">
-                        Pantry rule
+                    <label class="full-span"><span data-i18n="plannerUi8">Pantry rule</span>
                         <select id="mode">
-                            <option value="Strict">Strict — Only on-hand items</option>
-                            <option value="Flexible">Flexible — Up to 2 extra items</option>
-                            <option value="Discovery">Discovery — Creative + shopping list</option>
-                            <option value="Rescue">Waste Rescue — Maximize "Use soon" items</option>
+                            <option value="Strict" data-i18n="plannerUi55">Strict — Only on-hand items</option>
+                            <option value="Flexible" data-i18n="plannerUi56">Flexible — Up to 2 extra items</option>
+                            <option value="Discovery" data-i18n="plannerUi57">Discovery — Creative + shopping list</option>
+                            <option value="Rescue" data-i18n="plannerUi58">Waste Rescue — Maximize "Use soon" items</option>
                         </select>
                     </label>
 
-                    <label>
-                        Servings
+                    <label><span data-i18n="plannerUi9">Servings</span>
                         <input type="number" id="people" min="1" max="8" value="2">
                     </label>
 
-                    <label>
-                        Max time
+                    <label><span data-i18n="plannerUi10">Max time</span>
                         <select id="minutes">
-                            <option value="15">15 min</option>
-                            <option value="30">30 min</option>
-                            <option value="45">45 min</option>
-                            <option value="60" selected>60 min</option>
-                            <option value="90">90 min</option>
-                            <option value="120">120 min</option>
+                            <option value="15" data-i18n="plannerUi59">15 min</option>
+                            <option value="30" data-i18n="plannerUi60">30 min</option>
+                            <option value="45" data-i18n="plannerUi61">45 min</option>
+                            <option value="60" selected data-i18n="plannerUi62">60 min</option>
+                            <option value="90" data-i18n="plannerUi63">90 min</option>
+                            <option value="120" data-i18n="plannerUi64">120 min</option>
                         </select>
                     </label>
-                    <label class="full-span">
-                        Meal options
+                    <label class="full-span"><span data-i18n="plannerUi11">Meal options</span>
                         <select id="mealOptions">
-                            <option value="1">1 — Quick recommendation</option>
-                            <option value="2">2 — Compare meals</option>
-                            <option value="3" selected>3 — Explore alternatives</option>
+                            <option value="1" data-i18n="plannerUi65">1 — Quick recommendation</option>
+                            <option value="2" data-i18n="plannerUi66">2 — Compare meals</option>
+                            <option value="3" selected data-i18n="plannerUi67">3 — Explore alternatives</option>
                         </select>
                     </label>
                 </div>
 
                 <p id="modeInfo" class="mode-caption"></p>
 
-                <label>
-                    Cuisine direction
+                <label><span data-i18n="plannerUi12">Cuisine direction</span>
                     <select id="cuisine">
-                        <option>Any</option>
-                        <option>Malaysian</option>
-                        <option>Chinese</option>
-                        <option>Japanese</option>
-                        <option>Korean</option>
-                        <option>Indian</option>
-                        <option>Italian</option>
-                        <option>Thai</option>
-                        <option>French</option>
-                        <option>Western</option>
-                        <option>Fusion</option>
+                        <option value="Any" data-i18n="plannerUi68">Any</option>
+                        <option value="Malaysian" data-i18n="plannerUi69">Malaysian</option>
+                        <option value="Chinese" data-i18n="plannerUi70">Chinese</option>
+                        <option value="Japanese" data-i18n="plannerUi71">Japanese</option>
+                        <option value="Korean" data-i18n="plannerUi72">Korean</option>
+                        <option value="Indian" data-i18n="plannerUi73">Indian</option>
+                        <option value="Italian" data-i18n="plannerUi74">Italian</option>
+                        <option value="Thai" data-i18n="plannerUi75">Thai</option>
+                        <option value="French" data-i18n="plannerUi76">French</option>
+                        <option value="Western" data-i18n="plannerUi77">Western</option>
+                        <option value="Fusion" data-i18n="plannerUi78">Fusion</option>
                     </select>
                 </label>
 
                 <div class="options">
                     <label>
                         <input type="checkbox" id="vegan">
-                        <span>Plant-based (Vegan)</span>
+                        <span data-i18n="plannerUi79">Plant-based (Vegan)</span>
                     </label>
 
                     <label>
                         <input type="checkbox" id="menu">
-                        <span>Multi-dish menu</span>
+                        <span data-i18n="plannerUi80">Multi-dish menu</span>
                     </label>
 
                     <label class="premium">
                         <input type="checkbox" id="michelin">
-                        <span>Michelin technique &amp; plating</span>
+                        <span data-i18n="plannerUi81">Michelin technique &amp; plating</span>
                     </label>
                 </div>
 
-                <label>
-                    Kitchen notes &amp; equipment <span class="optional">(optional)</span>
+                <label><span data-i18n="plannerUi13">Kitchen notes &amp; equipment</span> <span class="optional" data-i18n="plannerUi82">(optional)</span>
                     <textarea id="custom" maxlength="500" rows="3"
-                        placeholder="e.g. Only have a frying pan, prefer mild spice, beginner-friendly prep."></textarea>
+                        placeholder="e.g. Only have a frying pan, prefer mild spice, beginner-friendly prep." data-i18n-placeholder="plannerUi105"></textarea>
                 </label>
 
-                <p class="muted micro-note">Your meal preferences are saved automatically. Use kitchen notes for
+                <p class="muted micro-note" data-i18n="plannerUi83">Your meal preferences are saved automatically. Use kitchen notes for
                     vegetarian or other preferences; mark allergens as Exclude in your inventory.</p>
 
-                <button class="primary" id="generate" type="button">
+                <button class="primary" id="generate" type="button" data-i18n="plannerUi84">
                     Plan tonight’s meal →
                 </button>
 
@@ -284,38 +283,38 @@
 
         <!-- RECIPES -->
         <div id="recipeSaveFeedback" class="recipe-save-feedback" hidden><span id="cookbookMessage"
-                aria-live="polite"></span> <a href="/profile.html#cookbook" data-kitchen-nav>My cookbook →</a></div>
+                aria-live="polite"></span> <a href="/profile.html#cookbook" data-kitchen-nav data-i18n="plannerUi85">My cookbook →</a></div>
         <section id="results"></section>
         <section id="mealLogged" class="panel" hidden>
-            <h2>Meal logged</h2>
-            <p>Ingredient quantities have been deducted from your pantry.</p>
-            <a href="/profile.html#impact" class="profile-link" data-kitchen-nav>View cooking history →</a>
-            <a href="#pantry" class="profile-link">Back to pantry</a>
+            <h2 data-i18n="plannerUi86">Meal logged</h2>
+            <p data-i18n="plannerUi87">Ingredient quantities have been deducted from your pantry.</p>
+            <a href="/profile.html#impact" class="profile-link" data-kitchen-nav data-i18n="plannerUi88">View cooking history →</a>
+            <a href="#pantry" class="profile-link" data-i18n="plannerUi89">Back to pantry</a>
         </section>
 
         <!-- COOKING ASSISTANT -->
         <section id="cooking" class="panel" hidden>
-            <p class="eyebrow">04 / On the Stove</p>
+            <p class="eyebrow" data-i18n="plannerUi90">04 / On the Stove</p>
             <h2 id="cookingTitle"></h2>
 
             <div id="steps"></div>
 
             <div class="timer-box">
                 <div class="timer-info">
-                    <strong>Kitchen timer</strong>
+                    <strong data-i18n="plannerUi91">Kitchen timer</strong>
                     <strong id="timerDisplay">05:00</strong>
                 </div>
 
                 <div class="timer-controls">
-                    <input type="number" id="timerMinutes" min="1" max="180" value="5" aria-label="Timer minutes">
-                    <button id="startTimer" class="secondary" type="button">Start</button>
-                    <button id="stopTimer" class="secondary" type="button">Reset</button>
+                    <input type="number" id="timerMinutes" min="1" max="180" value="5" aria-label="Timer minutes" data-i18n-aria-label="plannerUi106">
+                    <button id="startTimer" class="secondary" type="button" data-i18n="plannerUi92">Start</button>
+                    <button id="stopTimer" class="secondary" type="button" data-i18n="plannerUi93">Reset</button>
                 </div>
             </div>
 
             <p id="cookingMessage" class="bad" aria-live="polite"></p>
 
-            <button id="finish" class="primary" type="button">
+            <button id="finish" class="primary" type="button" data-i18n="plannerUi94">
                 Complete meal &amp; deduct pantry
             </button>
         </section>
@@ -324,8 +323,8 @@
         <section class="panel subtle-panel" id="report" hidden>
             <div class="heading-row">
                 <div>
-                    <p class="eyebrow">Verification Log</p>
-                    <h2>Constraint check summary</h2>
+                    <p class="eyebrow" data-i18n="plannerUi95">Verification Log</p>
+                    <h2 data-i18n="plannerUi96">Constraint check summary</h2>
                 </div>
                 <span class="muted" id="apiUsage">Session requests: 0</span>
             </div>
@@ -333,7 +332,7 @@
             <div id="reportStats" class="stats"></div>
 
             <details>
-                <summary>Inspect draft validation &amp; auto-repair trace</summary>
+                <summary data-i18n="plannerUi97">Inspect draft validation &amp; auto-repair trace</summary>
                 <div id="trace"></div>
             </details>
         </section>
@@ -342,15 +341,15 @@
         <section id="lab" class="panel lab-console">
             <div class="heading-row">
                 <div>
-                    <p class="eyebrow">Deterministic C# Guardrails</p>
-                    <h2>Constraint validation suite</h2>
+                    <p class="eyebrow" data-i18n="plannerUi98">Deterministic C# Guardrails</p>
+                    <h2 data-i18n="plannerUi99">Constraint validation suite</h2>
                 </div>
-                <button class="secondary" id="runTests" type="button">
+                <button class="secondary" id="runTests" type="button" data-i18n="plannerUi100">
                     Run validation test suite
                 </button>
             </div>
 
-            <p class="muted">
+            <p class="muted" data-i18n="plannerUi101">
                 Verifies hard allergen filtering, quantity math, unit mismatches, and mode rules against synthetic LLM
                 drafts.
             </p>
@@ -362,9 +361,9 @@
 
     <footer>
         <strong>MichelinReady</strong>
-        <p>Practical home cooking built around reducing household food waste.</p>
-        <small>Always verify allergen labels and food safety before serving.</small>
-        <p><a href="/privacy.html" data-kitchen-nav>Privacy policy</a></p>
+        <p data-i18n="plannerUi102">Practical home cooking built around reducing household food waste.</p>
+        <small data-i18n="plannerUi103">Always verify allergen labels and food safety before serving.</small>
+        <p><a href="/privacy.html" data-kitchen-nav data-i18n="privacy">Privacy policy</a></p>
     </footer>
 
 </body>

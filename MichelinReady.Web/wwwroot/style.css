@@ -1659,6 +1659,48 @@ footer p {
     animation: softPulse 2.4s ease-out infinite;
 }
 
+.ingredient-expiry {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+}
+
+.ingredient-expiry span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.expiry-date {
+    width: 100%;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.expiry-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+}
+
+.expiry-badge.fresh {
+    background: #edf3ed;
+    color: #326448;
+}
+
+.expiry-badge.soon {
+    background: #fff3d6;
+    color: #946200;
+}
+
+.expiry-badge.expired {
+    background: #fdeaea;
+    color: #b42318;
+}
+
 @media (max-width: 820px) {
 
     .hub-grid,
@@ -1946,4 +1988,40 @@ footer a {
 
 .card-save-feedback:empty {
     display: none;
+}
+
+/* Quantified food rescue impact */
+
+.impact-weight {
+    background: var(--green-light);
+    padding: 24px;
+    margin: 16px 0;
+}
+
+.impact-weight strong {
+    display: block;
+    font-size: clamp(32px, 5vw, 48px);
+    color: var(--green);
+    margin: 8px 0;
+}
+
+.impact-weight p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.language-select {
+    width: auto;
+    padding: 7px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.language-select option {
+    background: white;
+    color: #153728;
 }
