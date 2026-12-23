@@ -441,7 +441,11 @@ function applyLanguage() {
         currentLanguage === "zh" ? "zh-Hans" : "en";
 
     document.querySelectorAll("[data-i18n]").forEach(element => {
-        element.textContent = translate(element.dataset.i18n);
+        const key = element.dataset.i18n;
+        const label = translate(key);
+        // If a new key has no dictionary entry, retain the readable HTML label.
+        if (Object.hasOwn(translations[currentLanguage], key) || Object.hasOwn(translations.en, key))
+            element.textContent = label;
     });
 
     document.querySelectorAll("[data-i18n-placeholder]").forEach(element => {
@@ -482,7 +486,6 @@ if (languageSelector) {
     };
 }
 
-applyLanguage();
 // Translate generated UI labels without changing stored values.
 const dynamicUiZh = {
   "Date passed - review item": "\u65e5\u671f\u5df2\u8fc7\uff0c\u8bf7\u68c0\u67e5\u98df\u6750",
@@ -797,7 +800,6 @@ Object.assign(translations.zh, {
   "privacyBody2": "MichelinReady \u662f\u4e00\u4e2a\u5b66\u751f\u9ed1\u5ba2\u677e\u9879\u76ee\uff0c\u5229\u7528\u4f60\u5df2\u6709\u7684\u98df\u6750\u63d0\u4f9b\u98df\u8c31\u5efa\u8bae\u3002\u672c\u653f\u7b56\u8bf4\u660e\u5e94\u7528\u4f7f\u7528\u54ea\u4e9b\u4fe1\u606f\u3001\u5982\u4f55\u50a8\u5b58\u8fd9\u4e9b\u4fe1\u606f\uff0c\u4ee5\u53ca\u54ea\u4e9b\u670d\u52a1\u65b9\u4f1a\u63a5\u6536\u8fd9\u4e9b\u4fe1\u606f\u3002",
   "privacyBody1": "MichelinReady \u00b7 \u6700\u540e\u66f4\u65b0\uff1a2026\u5e7412\u670821\u65e5"
 });
-applyLanguage();
 
 Object.assign(dynamicUiZh, {
   "Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.": "\u6682\u4e0d\u652f\u6301\u6b64\u4e2d\u6587\u98df\u6750\u540d\u79f0\uff0c\u8bf7\u4f7f\u7528\u5df2\u652f\u6301\u7684\u4e2d\u6587\u540d\u79f0\u6216\u8f93\u5165\u5177\u4f53\u82f1\u6587\u540d\u79f0\u3002",
@@ -808,7 +810,6 @@ Object.assign(dynamicUiZh, {
 });
 Object.assign(translations.en, { ingredientInputHelp: "Examples: \u9e21\u86cb, \u83e0\u83dc, \u756a\u8304. Unrecognised Chinese names must be entered in English." });
 Object.assign(translations.zh, { ingredientInputHelp: "\u4f8b\u5982\uff1a\u9e21\u86cb\u3001\u83e0\u83dc\u3001\u756a\u8304\u3002\u6682\u4e0d\u652f\u6301\u7684\u4e2d\u6587\u540d\u79f0\u8bf7\u4f7f\u7528\u82f1\u6587\u3002" });
-applyLanguage();
 
 Object.assign(dynamicUiZh, {
   "Some Chinese fields could not be verified. Those fields stay in English; English instructions remain the reference.": "部分中文翻译未通过检查，相关内容将保留英文。请以英文原始烹饪说明为准。",
@@ -852,3 +853,6 @@ Object.assign(dynamicUiZh, {
     'Enter one exact English ingredient name.': '请输入一个准确的英文食材名称。',
     'Enter one Chinese ingredient name (up to 80 characters).': '请输入一个中文食材名称（最多 80 个字符）。'
 });
+
+// Render only after every translation extension has been registered.
+applyLanguage();
