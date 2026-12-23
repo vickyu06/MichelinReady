@@ -134,21 +134,105 @@ function addIngredient(name, quantity, unit) {
     return true;
 }
 
+// Only unlisted Chinese names reach the AI. Confirmation is always explicit,
+// including when reusing a private, previously confirmed suggestion.
+let ingredientRecognition = null;
+
+function cancelIngredientRecognition() {
+    ingredientRecognition?.controller.abort();
+    ingredientRecognition = null;
+    $("ingredientRecognition").hidden = true;
+    $("recognitionEnglish").value = "";
+    $("recognitionEnglish").disabled = true;
+    $("recognitionConfirm").disabled = true;
+    $("add").disabled = false;
+}
+
+async function requestIngredientRecognition(raw, onConfirm, fromRename = false) {
+    cancelIngredientRecognition();
+    const name = clean(raw.normalize("NFKC"));
+    if (!validChineseIngredientInput(name)) {
+        $("pantryMessage").textContent = uiText("Enter one Chinese ingredient name (up to 80 characters).");
+        return;
+    }
+    const pending = { name, onConfirm, controller: new AbortController(), epoch: accountSync.epoch() };
+    ingredientRecognition = pending;
+    $("pantryMessage").textContent = "";
+    $("ingredientRecognition").hidden = false;
+    const current = () => ingredientRecognition === pending && pending.epoch === accountSync.epoch();
+    const showSuggestion = (english, message) => {
+        if (!current()) return;
+        $("recognitionStatus").textContent = uiFormat(message, { name });
+        $("recognitionEnglish").value = confirmedEnglishName(english);
+        $("recognitionEnglish").disabled = false;
+        $("recognitionConfirm").disabled = !confirmedEnglishName(english);
+        $("add").disabled = false;
+        if (fromRename) $("ingredientRecognition").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    };
+    if (confirmedIngredientNames.has(name)) {
+        showSuggestion(confirmedIngredientNames.get(name), 'Your previously confirmed name for “{name}”. Review or edit it before confirming.');
+        return;
+    }
+    $("add").disabled = true;
+    $("recognitionStatus").textContent = uiFormat('Looking up “{name}” with AI…', { name });
+    if (fromRename) $("ingredientRecognition").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    try {
+        const result = await api("/api/translate-ingredient", { name }, pending.controller.signal);
+        const suggested = confirmedEnglishName(result?.englishName);
+        showSuggestion(suggested, suggested
+            ? 'AI suggested an English name for “{name}”. Review or edit it before confirming.'
+            : 'Could not identify “{name}” confidently. Enter its exact English name, or cancel.');
+    } catch {
+        showSuggestion("", 'AI lookup unavailable for “{name}”. Enter its exact English name, or cancel.');
+    }
+}
+
+$("recognitionCancel").onclick = cancelIngredientRecognition;
+$("recognitionEnglish").oninput = () => {
+    $("recognitionConfirm").disabled = !confirmedEnglishName($("recognitionEnglish").value);
+};
+$("recognitionEnglish").onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); $("recognitionConfirm").click(); }
+    if (event.key === "Escape") cancelIngredientRecognition();
+};
+$("recognitionConfirm").onclick = () => {
+    const pending = ingredientRecognition;
+    if (!pending || pending.epoch !== accountSync.epoch()) { cancelIngredientRecognition(); return; }
+    const english = confirmedEnglishName($("recognitionEnglish").value);
+    if (!english) { $("recognitionStatus").textContent = uiText("Enter one exact English ingredient name."); return; }
+    if (!pending.onConfirm(english)) return;
+    rememberIngredientName(pending.name, english);
+    cancelIngredientRecognition();
+    save();
+    renderPantry();
+};
+for (const id of ["name", "quantity", "unit"]) {
+    $(id).addEventListener("input", () => { if (ingredientRecognition) cancelIngredientRecognition(); });
+}
+
 $("add").onclick = () => {
-
-    const success = addIngredient(
-        $("name").value,
-        Number($("quantity").value),
-        $("unit").value
-    );
-
-    if (success) {
-
-        $("name").value = "";
-
-        $("quantity").value = 1;
-
-        $("name").focus();
+    const raw = $("name").value;
+    const name = canonicalIngredientName(raw);
+    const quantity = Number($("quantity").value);
+    const unit = $("unit").value;
+    const add = english => {
+        const success = addIngredient(english, quantity, unit);
+        if (success) {
+            $("name").value = "";
+            $("quantity").value = 1;
+            $("name").focus();
+        }
+        return success;
+    };
+    if (containsHan(name)) {
+        if (!Number.isFinite(quantity) || quantity < 0 || quantity > 100000 || quantity !== round(quantity)) {
+            $("pantryMessage").textContent = "Enter a quantity with up to 3 decimal places.";
+            return;
+        }
+        void requestIngredientRecognition(raw, add);
+    } else {
+        cancelIngredientRecognition();
+        add(name);
     }
 };
 
@@ -365,35 +449,31 @@ function renderPantry() {
             input.focus();
             input.select();
 
-            const commit = () => {
-                const newName = canonicalIngredientName(input.value);
-                if (containsHan(newName)) {
-                    $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Choose a suggestion or enter its specific English name.");
-                    renderPantry();
-                    return;
+            let cancelled = false;
+            const finishRename = newName => {
+                if (!pantry.includes(item)) {
+                    $("pantryMessage").textContent = uiText("Ingredient no longer in pantry.");
+                    return false;
                 }
-
-                if (!newName || newName.length > 80) {
+                if (!newName || newName.length > 80) { renderPantry(); return false; }
+                if (pantry.some(other => other !== item && canonicalIngredientName(other.name) === newName)) {
+                    $("pantryMessage").textContent = `"${newName}" is already in your pantry.`;
                     renderPantry();
-                    return;
+                    return false;
                 }
-
-                const duplicate = pantry.some(
-                    (other, otherIndex) =>
-                        otherIndex !== index &&
-                        canonicalIngredientName(other.name) === newName
-                );
-
-                if (duplicate) {
-                    $("pantryMessage").textContent =
-                        `"${newName}" is already in your pantry.`;
-                    renderPantry();
-                    return;
-                }
-
                 item.name = newName;
                 delete item.unconfirmed;
                 refresh();
+                return true;
+            };
+            const commit = () => {
+                if (cancelled || !pantry.includes(item)) return;
+                const raw = input.value;
+                const newName = canonicalIngredientName(raw);
+                if (containsHan(newName)) {
+                    renderPantry();
+                    void requestIngredientRecognition(raw, finishRename, true);
+                } else finishRename(newName);
             };
 
             input.onkeydown = e => {
@@ -401,6 +481,7 @@ function renderPantry() {
                     e.preventDefault();
                     input.blur();
                 } else if (e.key === "Escape") {
+                    cancelled = true;
                     renderPantry();
                 }
             };
@@ -1502,6 +1583,7 @@ $("runTests").onclick = async () => {
 // =====================================================
 
 function redrawKitchen() {
+    cancelIngredientRecognition();
     invalidate();
     renderPantry();
     updateMode();

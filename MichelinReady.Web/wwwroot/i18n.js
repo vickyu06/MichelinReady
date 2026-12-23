@@ -728,7 +728,7 @@ Object.assign(translations.en, {
   "privacyBody25": "The project's use of information received from Google APIs adheres to the",
   "privacyBody24": "external font and software-library services may receive standard browser request information to deliver website assets.",
   "privacyBody23": "Content delivery services:",
-  "privacyBody22": "receives pantry information, cooking preferences, notes and any submitted ingredient-recognition photos to generate AI results. If our project is configured to use the alternative Google Gemini provider, that provider processes those AI requests instead. The application does not deliberately include your Google account identifier, name or email in AI requests; information you enter in free-text notes or photographs may nevertheless be included.",
+  "privacyBody22": "receives pantry information, cooking preferences, notes, ingredient names submitted for AI recognition and any submitted ingredient-recognition photos to generate AI results. If our project is configured to use the alternative Google Gemini provider, that provider processes those AI requests instead. The application does not deliberately include your Google account identifier, name or email in AI requests; information you enter in free-text notes or photographs may nevertheless be included.",
   "privacyBody21": "Adaption Labs:",
   "privacyBody20": "hosts our website and application server and may process ordinary technical request information.",
   "privacyBody19": "Render:",
@@ -774,7 +774,7 @@ Object.assign(translations.zh, {
   "privacyBody25": "\u672c\u9879\u76ee\u4f7f\u7528\u4ece Google API \u83b7\u5f97\u7684\u4fe1\u606f\u65f6\u9075\u5faa",
   "privacyBody24": "\u5916\u90e8\u5b57\u4f53\u53ca\u8f6f\u4ef6\u5e93\u670d\u52a1\u53ef\u80fd\u63a5\u6536\u6807\u51c6\u6d4f\u89c8\u5668\u8bf7\u6c42\u4fe1\u606f\uff0c\u4ee5\u63d0\u4f9b\u7f51\u7ad9\u8d44\u6e90\u3002",
   "privacyBody23": "\u5185\u5bb9\u5206\u53d1\u670d\u52a1\uff1a",
-  "privacyBody22": "\u63a5\u6536\u98df\u6750\u5e93\u4fe1\u606f\u3001\u70f9\u996a\u504f\u597d\u3001\u5907\u6ce8\u53ca\u4efb\u4f55\u63d0\u4ea4\u7528\u4e8e\u98df\u6750\u8bc6\u522b\u7684\u7167\u7247\uff0c\u4ee5\u751f\u6210 AI \u7ed3\u679c\u3002\u5982\u679c\u9879\u76ee\u914d\u7f6e\u4e3a\u4f7f\u7528\u66ff\u4ee3\u670d\u52a1\u63d0\u4f9b\u5546 Google Gemini\uff0c\u5219\u7531\u8be5\u63d0\u4f9b\u5546\u5904\u7406\u76f8\u5173 AI \u8bf7\u6c42\u3002\u5e94\u7528\u4e0d\u4f1a\u4e3b\u52a8\u5c06\u4f60\u7684 Google \u8d26\u6237\u6807\u8bc6\u7b26\u3001\u59d3\u540d\u6216\u7535\u5b50\u90ae\u4ef6\u5730\u5740\u5305\u542b\u5728 AI \u8bf7\u6c42\u4e2d\uff0c\u4f46\u4f60\u5728\u81ea\u7531\u6587\u672c\u5907\u6ce8\u6216\u7167\u7247\u4e2d\u63d0\u4f9b\u7684\u4fe1\u606f\u4ecd\u53ef\u80fd\u88ab\u5305\u542b\u5728\u8bf7\u6c42\u4e2d\u3002",
+  "privacyBody22": "\u63a5\u6536\u98df\u6750\u5e93\u4fe1\u606f\u3001\u70f9\u996a\u504f\u597d\u3001\u5907\u6ce8、提交给 AI 识别的食材名称\u53ca\u4efb\u4f55\u63d0\u4ea4\u7528\u4e8e\u98df\u6750\u8bc6\u522b\u7684\u7167\u7247\uff0c\u4ee5\u751f\u6210 AI \u7ed3\u679c\u3002\u5982\u679c\u9879\u76ee\u914d\u7f6e\u4e3a\u4f7f\u7528\u66ff\u4ee3\u670d\u52a1\u63d0\u4f9b\u5546 Google Gemini\uff0c\u5219\u7531\u8be5\u63d0\u4f9b\u5546\u5904\u7406\u76f8\u5173 AI \u8bf7\u6c42\u3002\u5e94\u7528\u4e0d\u4f1a\u4e3b\u52a8\u5c06\u4f60\u7684 Google \u8d26\u6237\u6807\u8bc6\u7b26\u3001\u59d3\u540d\u6216\u7535\u5b50\u90ae\u4ef6\u5730\u5740\u5305\u542b\u5728 AI \u8bf7\u6c42\u4e2d\uff0c\u4f46\u4f60\u5728\u81ea\u7531\u6587\u672c\u5907\u6ce8\u6216\u7167\u7247\u4e2d\u63d0\u4f9b\u7684\u4fe1\u606f\u4ecd\u53ef\u80fd\u88ab\u5305\u542b\u5728\u8bf7\u6c42\u4e2d\u3002",
   "privacyBody21": "Adaption Labs\uff1a",
   "privacyBody20": "\u6258\u7ba1\u6211\u4eec\u7684\u7f51\u7ad9\u548c\u5e94\u7528\u670d\u52a1\u5668\uff0c\u5e76\u53ef\u80fd\u5904\u7406\u5e38\u89c4\u6280\u672f\u8bf7\u6c42\u4fe1\u606f\u3002",
   "privacyBody19": "Render\uff1a",
@@ -829,3 +829,26 @@ Object.assign(translations.zh, {
   ingredientInputHelp: "输入食材名称可查看中英文建议，例如鸡胸肉、苦瓜、羊角豆、沙葛。未收录的名称请使用准确英文。"
 });
 Object.assign(translations.en, { ingredientInputHelp: "Type an ingredient to see suggestions. Chinese and English names are supported; unlisted names can be entered in English." });
+
+Object.assign(translations.en, {
+    ingredientInputHelp: "Type a Chinese or English ingredient. Unlisted Chinese names can be checked by AI before you add them.",
+    recognitionTitle: "Check ingredient name", recognitionEnglish: "Exact English ingredient name",
+    recognitionWarning: "AI suggestions can be wrong. Check the identity and any allergens on the label before confirming.",
+    recognitionConfirm: "Confirm ingredient", recognitionCancel: "Cancel"
+});
+Object.assign(translations.zh, {
+    ingredientInputHelp: "输入中文或英文食材名称。未收录的中文名称可先由 AI 识别，再由你确认。",
+    recognitionTitle: "确认食材名称", recognitionEnglish: "准确的英文食材名称",
+    recognitionWarning: "AI 建议可能有误。确认前请核对食材及包装标签上的过敏原。",
+    recognitionConfirm: "确认食材", recognitionCancel: "取消"
+});
+Object.assign(dynamicUiZh, {
+    'Looking up “{name}” with AI…': '正在用 AI 识别「{name}」…',
+    'AI suggested an English name for “{name}”. Review or edit it before confirming.': 'AI 为「{name}」提供了英文名称。请核对或修改后确认。',
+    'Your previously confirmed name for “{name}”. Review or edit it before confirming.': '这是你之前为「{name}」确认的英文名称。请核对或修改后确认。',
+    'Could not identify “{name}” confidently. Enter its exact English name, or cancel.': '无法可靠识别「{name}」。请输入准确的英文名称，或取消。',
+    'AI lookup unavailable for “{name}”. Enter its exact English name, or cancel.': '暂时无法用 AI 识别「{name}」。请输入准确的英文名称，或取消。',
+    'Ingredient no longer in pantry.': '此食材已不在食材清单中。',
+    'Enter one exact English ingredient name.': '请输入一个准确的英文食材名称。',
+    'Enter one Chinese ingredient name (up to 80 characters).': '请输入一个中文食材名称（最多 80 个字符）。'
+});

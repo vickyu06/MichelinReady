@@ -41,6 +41,25 @@ internal static class RecipeTranslation
         return unit is null ? value : match.Groups["amount"].Value + unit;
     }
 
+    // Repair only exact, source-confirmed ordinary prose that the model left in
+    // English. Never guess an ingredient, amount, or cooking action here.
+    private static readonly (string English, string Chinese)[] ProseLeaks =
+    [ ("infused with", "融入"), ("firmly", "用力") ];
+
+    private static string NormalizeLeakedProse(string translated, string source)
+    {
+        foreach (var (english, chinese) in ProseLeaks)
+        {
+            string pattern = @"(?<![A-Za-z])" + Regex.Escape(english) + @"(?![A-Za-z])";
+            var options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            int sourceCount = Regex.Matches(source, pattern, options).Count;
+            int translatedCount = Regex.Matches(translated, pattern, options).Count;
+            if (sourceCount > 0 && sourceCount == translatedCount)
+                translated = Regex.Replace(translated, pattern, chinese, options);
+        }
+        return translated;
+    }
+
     internal sealed record Field(string Text, string[] Values, string[] Blocked, string OriginalText, bool AllowNarrativeReorder = false)
     {
         public string? Restore(string? translated) => Restore(translated, out _);
@@ -56,6 +75,7 @@ internal static class RecipeTranslation
                 return null;
             }
             if (string.IsNullOrWhiteSpace(translated)) { reason = "empty field"; return null; }
+            translated = NormalizeLeakedProse(translated, OriginalText);
             var matches = Token.Matches(translated);
             if (matches.Count != Values.Length) { reason = "protected token count mismatch"; return null; }
             // Names, descriptions and flavor notes without quantities can use
@@ -73,6 +93,11 @@ internal static class RecipeTranslation
             if (unprotected is not null)
             { reason = $"unprotected food mention ({unprotected})"; return null; }
 
+            // Check prose before restoring trusted values (which can include
+            // English custom ingredient names and units such as °C).
+            if (Regex.IsMatch(freeText, @"[A-Za-z\u00C0-\u024F]"))
+            { reason = "untranslated English prose"; return null; }
+
             string restored = Token.Replace(translated, match => Values[TokenIndex(match)]);
             if (!IngredientNames.ContainsHan(restored)) { reason = "no Chinese text"; return null; }
             return restored;
@@ -83,6 +108,7 @@ internal static class RecipeTranslation
             // Validation always runs on the original protected strings first.
             var verified = Restore(translated, out reason);
             if (verified is null || translated is null || translated.Length == 0) return verified;
+            translated = NormalizeLeakedProse(translated, OriginalText);
             var matches = Token.Matches(translated);
             int index = 0;
             string display = Token.Replace(translated, match =>
@@ -151,7 +177,12 @@ internal static class RecipeTranslation
         if (canonicalNames.Contains("cooked rice") && !canonicalNames.Contains("rice"))
             Protect("rice", "米饭");
         if (canonicalNames.Contains("rice") || canonicalNames.Contains("cooked rice"))
+        {
             Protect("fried rice", "炒饭");
+            Protect("rice galette", "米饭饼"); Protect("rice galettes", "米饭饼");
+            Protect("rice patty", "米饭饼"); Protect("rice patties", "米饭饼");
+            Protect("rice cake", "米饭饼"); Protect("rice cakes", "米饭饼");
+        }
         if (canonicalNames.Contains("cooking oil"))
             Protect("oil", "油");
         // Culinary shorthand is display-only and does not alter pantry identity.
@@ -181,6 +212,7 @@ internal static class RecipeTranslation
             Protect("poached egg", "水波蛋"); Protect("poached eggs", "水波蛋");
             Protect("egg white", "蛋白"); Protect("egg whites", "蛋白");
             Protect("whites are set", "蛋白凝固");
+            Protect("poached egg yolk", "水波蛋的蛋黄"); Protect("poached egg yolks", "水波蛋的蛋黄");
             Protect("egg yolk", "蛋黄"); Protect("egg yolks", "蛋黄");
             Protect("yolk", "蛋黄"); Protect("yolks", "蛋黄");
             Protect("egg curds", "鸡蛋碎"); Protect("curds of egg", "鸡蛋碎");
@@ -192,6 +224,7 @@ internal static class RecipeTranslation
         Protect("creamy", "柔滑");
         Protect("saltiness", "咸味"); Protect("sweetness", "甜味");
         Protect("confit", "油封"); Protect("oil-free", "无油"); Protect("without oil", "不用油");
+        Protect("cuts through the fat", "化解油腻感"); Protect("cut through the fat", "化解油腻感");
         Protect("oiliness", "油腻感"); Protect("greasy", "油腻");
         Protect("creaminess", "柔滑口感"); Protect("richness", "浓郁口感");
         Protect("maillard reaction", "美拉德反应");

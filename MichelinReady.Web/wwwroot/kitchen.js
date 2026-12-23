@@ -18,6 +18,7 @@ const units = [
 ];
 
 let pantry = [];
+let confirmedIngredientNames = new Map();
 
 let cookingHistory = [];
 let savedRecipes = [];
@@ -73,10 +74,41 @@ function containsHan(value) {
     return /\p{Script=Han}/u.test(value);
 }
 
+// User-confirmed aliases are private kitchen preferences, not global catalogue data.
+function validChineseIngredientInput(value) {
+    return typeof value === "string" && value.length > 0 && value.length <= 80 &&
+        containsHan(value) && /^[\p{L}\p{M}\p{Nd} ’'-]+$/u.test(value);
+}
+
+function confirmedEnglishName(value) {
+    if (typeof value !== "string" || value.length > 80 || containsHan(value)) return "";
+    const name = canonicalIngredientName(value);
+    return name.length <= 80 && /^[a-z\u00c0-\u024f][a-z\u00c0-\u024f0-9 ’'-]*$/.test(name) &&
+        name.split(/ +/).length <= 8 &&
+        !["unknown", "ingredient", "food", "vegetable", "meat", "sauce", "seasoning", "powder", "seafood", "fish", "fruit", "not sure", "n/a"].includes(name)
+        ? name : "";
+}
+
+function rememberIngredientName(chinese, english) {
+    chinese = clean(chinese.normalize("NFKC"));
+    if (!validChineseIngredientInput(chinese) || !containsHan(canonicalIngredientName(chinese)) || !confirmedEnglishName(english)) return;
+    confirmedIngredientNames.delete(chinese);
+    confirmedIngredientNames.set(chinese, confirmedEnglishName(english));
+    // Supabase preferences JSON has an existing 8 KiB limit; reserve room for
+    // meal settings and notes rather than requiring a database migration.
+    while (confirmedIngredientNames.size > 100 ||
+        new TextEncoder().encode(JSON.stringify([...confirmedIngredientNames])).length > 3000)
+        confirmedIngredientNames.delete(confirmedIngredientNames.keys().next().value);
+}
+
 function ingredientDisplayName(value) {
     const canonical = canonicalIngredientName(value);
-    return currentLanguage === "zh" && Object.hasOwn(ingredientChineseLabels, canonical)
-        ? ingredientChineseLabels[canonical] : value;
+    if (currentLanguage !== "zh") return value;
+    if (Object.hasOwn(ingredientChineseLabels, canonical)) return ingredientChineseLabels[canonical];
+    for (const [chinese, english] of confirmedIngredientNames) {
+        if (canonicalIngredientName(english) === canonical) return chinese;
+    }
+    return value;
 }
 
 function ingredientNameMarkup(value) {
@@ -170,11 +202,18 @@ function readPreferences() {
         const element = $(id);
         if (element) values[id] = element.type === "checkbox" ? element.checked : element.value;
     }
+    if (confirmedIngredientNames.size) values.confirmedIngredientNames = [...confirmedIngredientNames];
     return values;
 }
 
 function applyPreferences(values = {}) {
     rememberedPreferences = { ...defaultPreferences };
+    confirmedIngredientNames = new Map();
+    if (Array.isArray(values?.confirmedIngredientNames)) {
+        for (const entry of values.confirmedIngredientNames.slice(-100)) {
+            if (Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string") rememberIngredientName(entry[0], entry[1]);
+        }
+    }
     for (const id of preferenceIds) {
         const value = values?.[id];
         const fallback = defaultPreferences[id];

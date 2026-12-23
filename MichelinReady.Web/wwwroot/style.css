@@ -507,6 +507,17 @@ small {
     margin-bottom: 16px;
 }
 
+.ingredient-recognition {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin: 10px 0 18px;
+}
+.ingredient-recognition h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.ingredient-recognition p { margin: 8px 0; }
+.recognition-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
 label {
     display: block;
     font-size: 13px;

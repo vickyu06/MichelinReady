@@ -30,6 +30,24 @@ internal static class IngredientNames
         return Aliases.TryGetValue(key, out var canonical) ? canonical : key;
     }
 
+    // A recognition request is a short ingredient label, never a free-form prompt.
+    internal static bool IsChineseRecognitionInput(string? value) =>
+        value is { Length: > 0 and <= 80 } && ContainsHan(value) &&
+        System.Text.RegularExpressions.Regex.IsMatch(value, @"^[\p{L}\p{M}\p{Nd} '’-]+$");
+
+    // English suggestions are untrusted until a user confirms them. Reject lists,
+    // prose punctuation, non-Latin scripts, quantities-only and generic answers.
+    internal static string? NormalizeEnglishSuggestion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 80 || ContainsHan(value)) return null;
+        string name = Canonical(value);
+        if (name.Length > 80 || !System.Text.RegularExpressions.Regex.IsMatch(name,
+            @"^[a-z\u00C0-\u024F][a-z\u00C0-\u024F0-9 '’-]*$") ||
+            name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 8 ||
+            name is "unknown" or "ingredient" or "food" or "vegetable" or "meat" or "sauce" or "seasoning" or "powder" or "seafood" or "fish" or "fruit" or "not sure" or "n/a") return null;
+        return name;
+    }
+
     // Reject unknown Han names; do not ask an LLM to guess allergy-sensitive identities.
     public static bool ContainsHan(string value) =>
         value.EnumerateRunes().Any(rune => rune.Value is >= 0x3400 and <= 0x4DBF

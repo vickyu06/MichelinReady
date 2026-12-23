@@ -114,7 +114,7 @@ def main():
     mode.add_argument("--menu-only", action="store_true", help="Only test the two-dish rescue menu")
     mode.add_argument("--vegan-only", action="store_true", help="Only test the strict vegan recipe")
     mode.add_argument("--extended", action="store_true", help="Also test vegan and multi-dish modes; consumes additional credits")
-    parser.add_argument("--pantry", choices=("sample", "cabbage", "regional"), default="sample", help="Use the original benchmark, cabbage/egg/rice, or regional Chinese pantry names")
+    parser.add_argument("--pantry", choices=("sample", "cabbage", "regional", "dragon-chives"), default="sample", help="Use the original benchmark, cabbage/egg/rice, regional Chinese pantry names, or Qing Long Cai")
     parser.add_argument("--chinese", action="store_true", help="Request and check the display-only Chinese translation")
     parser.add_argument("--details", action="store_true", help="Print recipe content for human quality review")
     args = parser.parse_args()
@@ -130,10 +130,14 @@ def main():
     sample = dict(SAMPLE)
     if args.pantry != "sample":
         entries = [("卷心菜", 100, "g", "first"), ("鸡蛋", 2, "pieces", "normal"), ("米饭", 300, "g", "normal"), ("食盐", 0.5, "tsp", "normal")] if args.pantry == "cabbage" else [("苦瓜", 150, "g", "first"), ("羊角豆", 150, "g", "first"), ("鸡胸肉", 200, "g", "normal"), ("蒜头", 3, "cloves", "normal"), ("食用油", 2, "tbsp", "normal"), ("盐", 1, "tsp", "normal"), ("熟米饭", 300, "g", "normal")]
+        if args.pantry == "dragon-chives":
+            entries = [("青龙菜", 150, "g", "first"), ("鸡蛋", 2, "pieces", "normal"),
+                       ("熟米饭", 300, "g", "normal"), ("蒜头", 3, "cloves", "normal"),
+                       ("食用油", 2, "tbsp", "normal"), ("盐", 1, "tsp", "normal")]
         sample["ingredients"] = [{"name": name, "quantity": amount, "unit": unit, "condition": condition} for name, amount, unit, condition in entries + [("花生", 0, "g", "exclude")]]
         sample["michelin"] = False
         if args.vegan_only or args.menu_only or args.extended:
-            parser.error("--pantry cabbage/regional is intended for the independent rescue recipe tests")
+            parser.error("Custom --pantry cases are intended for the independent rescue recipe tests")
     cases = [(f"Rescue option {i}", {**sample, "optionId": i}) for i in range(1, args.options + 1)]
     vegan = ("Strict vegan", {**SAMPLE, "mode": "Strict", "vegan": True, "optionId": 1})
     menu = ("Two-dish rescue menu", {**SAMPLE, "menu": True, "optionId": 2})

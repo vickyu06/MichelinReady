@@ -13,12 +13,12 @@
         href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=hub-1">
-    <script src="/i18n.js?v=9" defer></script>
-    <script src="ingredients-data.js?v=1" defer></script>
-    <script src="kitchen.js?v=hub-5" defer></script>
+    <link rel="stylesheet" href="style.css?v=hub-2">
+    <script src="/i18n.js?v=10" defer></script>
+    <script src="ingredients-data.js?v=2" defer></script>
+    <script src="kitchen.js?v=hub-6" defer></script>
     <script src="accounts.js?v=hub-2" defer></script>
-    <script src="script.js?v=scan-7" defer></script>
+    <script src="script.js?v=ingredient-1" defer></script>
 </head>
 
 <body>
@@ -166,6 +166,18 @@
                 </div>
 
                 <p id="ingredientInputHelp" class="muted" data-i18n="ingredientInputHelp">Supported Chinese and English ingredient names.</p>
+                <section id="ingredientRecognition" class="ingredient-recognition" hidden aria-labelledby="recognitionTitle">
+                    <h3 id="recognitionTitle" data-i18n="recognitionTitle">Check ingredient name</h3>
+                    <p id="recognitionStatus" role="status" aria-live="polite"></p>
+                    <label><span data-i18n="recognitionEnglish">Exact English ingredient name</span>
+                        <input id="recognitionEnglish" type="text" maxlength="80" autocomplete="off" disabled>
+                    </label>
+                    <p class="muted" data-i18n="recognitionWarning">AI suggestions can be wrong. Check the identity and any allergens on the label before confirming.</p>
+                    <div class="recognition-actions">
+                        <button id="recognitionConfirm" class="secondary" type="button" data-i18n="recognitionConfirm" disabled>Confirm ingredient</button>
+                        <button id="recognitionCancel" class="secondary" type="button" data-i18n="recognitionCancel">Cancel</button>
+                    </div>
+                </section>
                 <div class="staples">
                     <span class="staples-label" data-i18n="plannerUi43">Pantry basics:</span>
                     <div>
