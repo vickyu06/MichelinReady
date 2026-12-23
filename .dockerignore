@@ -1,0 +1,9 @@
+.git
+**/bin
+**/obj
+**/.vs
+**/.env
+**/.env.*
+**/secrets.json
+**/appsettings.*.local.json
+.DS_Store

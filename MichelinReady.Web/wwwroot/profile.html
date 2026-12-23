@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="plannerUi107">My Kitchen — MichelinReady</title>
+
+    <link rel="icon" type="image/png" href="/favicon.png?v=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css?v=hub-2">
+    <script src="/i18n.js?v=11" defer></script>
+    <script src="ingredients-data.js?v=2" defer></script>
+    <script src="kitchen.js?v=hub-6" defer></script>
+    <script src="accounts.js?v=hub-2" defer></script>
+    <script src="profile.js?v=hub-2" defer></script>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <a class="logo" href="/" data-kitchen-nav>Michelin<span>Ready</span></a>
+            <a href="/plan.html#pantry" data-kitchen-nav data-i18n="pantry">Pantry</a>
+            <a href="/plan.html#mealSetup" data-kitchen-nav data-i18n="recipes">Recipes</a>
+            <a href="#cookbook" data-i18n="cookbook">Cookbook</a>
+            <a href="#impact" data-i18n="impact">Impact</a>
+            <button id="accountSignIn" class="account-button" type="button" hidden data-i18n="signIn">Sign in with Google</button>
+            <span id="accountName" class="account-name" hidden></span>
+            <button id="accountSignOut" class="account-button" type="button" hidden data-i18n="signOut">Sign out</button>
+            <select id="languageSelect" class="language-select" aria-label="Language / 语言">
+                <option value="en">EN</option>
+                <option value="zh">中文</option>
+            </select>
+        </nav>
+        <div id="accountStatusBar" class="account-status-bar" hidden>
+            <span id="accountStatus" role="status" aria-live="polite"></span>
+            <button id="accountRetry" class="account-button" type="button" hidden data-i18n="retry">Retry</button>
+        </div>
+        <section class="profile-hero">
+            <div class="profile-avatar" id="profileAvatar" aria-hidden="true">G</div>
+            <div>
+                <h1 id="profileTitle">My kitchen</h1>
+                <p id="profileSubtitle">Guest cookbook · saved on this browser</p>
+            </div>
+            <a class="hero-button" href="/plan.html#pantry" data-kitchen-nav data-i18n="plannerUi108">Plan a meal →</a>
+        </section>
+    </header>
+    <main class="profile-main">
+        <section class="panel profile-summary">
+            <div class="heading-row">
+                <h2 data-i18n="plannerUi109">My preferences</h2>
+                <a class="profile-link" href="/plan.html#mealSetup" data-kitchen-nav data-i18n="plannerUi110">Edit meal preferences →</a>
+            </div>
+            <div id="profilePreferences" class="profile-preferences"></div>
+        </section>
+        <!-- PERSONAL COOKBOOK -->
+        <section class="panel" id="cookbook">
+            <div class="heading-row">
+                <div>
+                    <h2 data-i18n="plannerUi111">My cookbook</h2>
+                </div>
+                <span class="badge" id="savedRecipeCount">0 saved</span>
+            </div>
+            <p class="muted" data-i18n="plannerUi112">Save recipes you want to revisit. Quantities shown are from when the recipe was generated;
+                check your current pantry and dietary needs before cooking again.</p>
+            <p id="cookbookMessage" aria-live="polite"></p>
+            <div class="list-toolbar">
+                <input type="text" id="cookbookSearch" placeholder="Search saved dishes or ingredients..." data-i18n-placeholder="plannerUi135">
+                <select id="cookbookFilter" aria-label="Filter saved recipes" data-i18n-aria-label="plannerUi136">
+                    <option value="all" data-i18n="plannerUi113">All recipes</option>
+                    <option value="quick" data-i18n="plannerUi114">Quick (≤ 30 min)</option>
+                    <option value="single" data-i18n="plannerUi115">Single dish</option>
+                    <option value="multi" data-i18n="plannerUi80">Multi-dish menu</option>
+                </select>
+                <select id="cookbookSort" aria-label="Sort saved recipes" data-i18n-aria-label="plannerUi137">
+                    <option value="newest" data-i18n="plannerUi116">Newest saved</option>
+                    <option value="fastest" data-i18n="plannerUi117">Fastest first</option>
+                    <option value="servings" data-i18n="plannerUi118">Fewest servings</option>
+                </select>
+            </div>
+            <div class="scroll-list" id="savedRecipeList"></div>
+            <button id="cookbookMore" class="secondary list-more-btn" type="button" hidden data-i18n="plannerUi119">Show more recipes</button>
+            <div id="savedRecipeList"></div>
+        </section>
+
+        <!-- IMPACT DASHBOARD -->
+        <section class="panel" id="impact">
+            <div class="heading-row">
+                <div>
+                    <p class="eyebrow" data-i18n="plannerUi120">Household Waste Log</p>
+                    <h2 data-i18n="plannerUi121">Kitchen impact</h2>
+                </div>
+                <span class="badge" data-i18n="plannerUi122">Verified cooked meals</span>
+            </div>
+
+            <div class="stat impact-weight">
+                <small data-i18n="plannerUi123">At-risk ingredients used</small>
+                <strong id="rescuedWeight">—</strong>
+                <p class="muted" data-i18n="plannerUi124">
+                    Recorded weight of Use soon ingredients consumed
+                    during completed meals.
+                </p>
+            </div>
+
+            <div class="stats">
+                <div class="stat">
+                    <small data-i18n="plannerUi125">Meals cooked</small>
+                    <strong id="mealCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small data-i18n="plannerUi126">Perishables rescued</small>
+                    <strong id="priorityCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small data-i18n="plannerUi127">Zero-trip dinners</small>
+                    <strong id="noShopCount">0</strong>
+                </div>
+
+                <div class="stat">
+                    <small data-i18n="plannerUi128">Avg. rescue rate</small>
+                    <strong id="averageRescue">—</strong>
+                </div>
+            </div>
+
+            <div class="progress">
+                <div id="impactBar"></div>
+            </div>
+
+            <p id="impactMessage" class="muted"></p>
+
+            <details>
+                <summary data-i18n="plannerUi129">Cooking log</summary>
+                <div class="list-toolbar">
+                    <input type="text" id="historySearch" placeholder="Search past meals..." data-i18n-placeholder="plannerUi138">
+                    <select id="historyFilter" aria-label="Filter cooking log" data-i18n-aria-label="plannerUi139">
+                        <option value="all" data-i18n="plannerUi130">All meals</option>
+                        <option value="rescued" data-i18n="plannerUi131">With perishables rescued</option>
+                        <option value="noshop" data-i18n="plannerUi132">Zero extra shopping</option>
+                    </select>
+                </div>
+                <div class="scroll-list" id="historyList"></div>
+                <button id="historyMore" class="secondary list-more-btn" type="button" hidden data-i18n="plannerUi133">Show more meals</button>
+                <div id="historyList"></div>
+                <button id="resetHistory" class="text-button" type="button" data-i18n="plannerUi134">
+                    Clear cooking log
+                </button>
+            </details>
+        </section>
+
+    </main>
+    <footer>
+        <strong>MichelinReady</strong>
+        <p data-i18n="plannerUi102">Practical home cooking built around reducing household food waste.</p>
+        <small data-i18n="plannerUi103">Always verify allergen labels and food safety before serving.</small>
+        <p><a href="/privacy.html" data-kitchen-nav data-i18n="privacy">Privacy policy</a></p>
+    </footer>
+</body>
+
+</html>

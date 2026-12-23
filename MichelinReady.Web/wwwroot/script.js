@@ -1,26 +1,3 @@
-const $ = id => document.getElementById(id);
-
-const storageKey = "michelinReadyV4";
-
-const units = [
-    "g",
-    "kg",
-    "ml",
-    "l",
-    "pieces",
-    "cloves",
-    "cups",
-    "tbsp",
-    "tsp",
-    "slices",
-    "bunches",
-    "cans"
-];
-
-let pantry = [];
-
-let cookingHistory = [];
-
 let plans = [];
 
 let activePlan = null;
@@ -30,165 +7,7 @@ let revision = 0;
 let timer = null;
 
 let totalRecipeRequests = 0;
-
-// =====================================================
-// HELPER FUNCTIONS
-// =====================================================
-
-function clean(value) {
-    return value.trim().toLowerCase();
-}
-
-function round(value) {
-    return Number(value.toFixed(3));
-}
-
-function escapeHtml(value) {
-
-    return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-}
-
-// =====================================================
-// LOCAL STORAGE
-// =====================================================
-
-function save() {
-
-    try {
-
-        localStorage.setItem(
-            storageKey,
-            JSON.stringify({
-                pantry,
-                cookingHistory
-            })
-        );
-
-    } catch {
-
-        $("pantryMessage").textContent =
-            "Local storage unavailable. Changes are temporary.";
-    }
-}
-
-function load() {
-
-    try {
-
-        const data = JSON.parse(
-            localStorage.getItem(storageKey)
-        );
-
-        if (!data) return;
-
-        if (Array.isArray(data.pantry)) {
-
-            pantry = data.pantry.filter(item =>
-
-                item &&
-                typeof item.name === "string" &&
-                item.name.trim().length > 0 &&
-                Number.isFinite(item.quantity) &&
-                item.quantity >= 0 &&
-                item.quantity <= 100000 &&
-                units.includes(item.unit) &&
-                ["normal", "first", "exclude"]
-                    .includes(item.condition)
-            );
-        }
-
-        if (Array.isArray(data.cookingHistory)) {
-
-            cookingHistory = data.cookingHistory.filter(
-                meal =>
-                    meal &&
-                    typeof meal.name === "string" &&
-                    Number.isFinite(meal.rescueScore) &&
-                    Number.isFinite(meal.priorityUses)
-            );
-        }
-
-    } catch {
-
-        pantry = [];
-
-        cookingHistory = [];
-    }
-}
-
-// =====================================================
-// BACKEND API CONNECTION
-// =====================================================
-
-async function api(url, body) {
-
-    let response;
-
-    try {
-
-        response = await fetch(
-            url,
-            body === undefined
-                ? {}
-                : {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-
-                    body: JSON.stringify(body)
-                }
-        );
-
-    } catch {
-
-        throw new Error(
-            "Cannot connect to the backend. " +
-            "Check whether dotnet run is running."
-        );
-    }
-
-    const text = await response.text();
-
-    let data;
-
-    try {
-
-        data = text ? JSON.parse(text) : null;
-
-    } catch {
-
-        throw new Error(
-            `Unexpected server response (${response.status}). ` +
-            "Check the VS Code terminal."
-        );
-    }
-
-    if (!response.ok) {
-
-        throw new Error(
-            data?.error ||
-            data?.detail ||
-            data?.title ||
-            `Request failed (${response.status}).`
-        );
-    }
-
-    if (data === null) {
-
-        throw new Error(
-            "The server returned an empty response."
-        );
-    }
-
-    return data;
-}
+let mealGeneration = null;
 
 // =====================================================
 // REMOVE OUTDATED RECOMMENDATIONS
@@ -197,6 +16,14 @@ async function api(url, body) {
 function invalidate() {
 
     revision++;
+
+    // Stop work on outdated pantry or preference data.
+    if (mealGeneration) {
+        mealGeneration.abort();
+        mealGeneration = null;
+        $("generate").disabled = false;
+        $("generate").textContent = uiText("Plan tonight’s meal →");
+    }
 
     plans = [];
 
@@ -209,6 +36,9 @@ function invalidate() {
     $("report").hidden = true;
 
     $("cooking").hidden = true;
+    $("mealLogged").hidden = true;
+    $("cookbookMessage").textContent = "";
+    $("recipeSaveFeedback").hidden = true;
 
     $("status").textContent = "";
 }
@@ -230,7 +60,11 @@ function refresh() {
 
 function addIngredient(name, quantity, unit) {
 
-    name = clean(name);
+    name = canonicalIngredientName(name);
+    if (containsHan(name)) {
+        $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Choose a suggestion or enter its specific English name.");
+        return false;
+    }
 
     if (!name || name.length > 80) {
         $("pantryMessage").textContent =
@@ -249,7 +83,7 @@ function addIngredient(name, quantity, unit) {
     }
 
     const existing = pantry.find(
-        item => clean(item.name) === name
+        item => canonicalIngredientName(item.name) === name
     );
 
     if (existing) {
@@ -300,21 +134,105 @@ function addIngredient(name, quantity, unit) {
     return true;
 }
 
+// Only unlisted Chinese names reach the AI. Confirmation is always explicit,
+// including when reusing a private, previously confirmed suggestion.
+let ingredientRecognition = null;
+
+function cancelIngredientRecognition() {
+    ingredientRecognition?.controller.abort();
+    ingredientRecognition = null;
+    $("ingredientRecognition").hidden = true;
+    $("recognitionEnglish").value = "";
+    $("recognitionEnglish").disabled = true;
+    $("recognitionConfirm").disabled = true;
+    $("add").disabled = false;
+}
+
+async function requestIngredientRecognition(raw, onConfirm, fromRename = false) {
+    cancelIngredientRecognition();
+    const name = clean(raw.normalize("NFKC"));
+    if (!validChineseIngredientInput(name)) {
+        $("pantryMessage").textContent = uiText("Enter one Chinese ingredient name (up to 80 characters).");
+        return;
+    }
+    const pending = { name, onConfirm, controller: new AbortController(), epoch: accountSync.epoch() };
+    ingredientRecognition = pending;
+    $("pantryMessage").textContent = "";
+    $("ingredientRecognition").hidden = false;
+    const current = () => ingredientRecognition === pending && pending.epoch === accountSync.epoch();
+    const showSuggestion = (english, message) => {
+        if (!current()) return;
+        $("recognitionStatus").textContent = uiFormat(message, { name });
+        $("recognitionEnglish").value = confirmedEnglishName(english);
+        $("recognitionEnglish").disabled = false;
+        $("recognitionConfirm").disabled = !confirmedEnglishName(english);
+        $("add").disabled = false;
+        if (fromRename) $("ingredientRecognition").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    };
+    if (confirmedIngredientNames.has(name)) {
+        showSuggestion(confirmedIngredientNames.get(name), 'Your previously confirmed name for “{name}”. Review or edit it before confirming.');
+        return;
+    }
+    $("add").disabled = true;
+    $("recognitionStatus").textContent = uiFormat('Looking up “{name}” with AI…', { name });
+    if (fromRename) $("ingredientRecognition").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    try {
+        const result = await api("/api/translate-ingredient", { name }, pending.controller.signal);
+        const suggested = confirmedEnglishName(result?.englishName);
+        showSuggestion(suggested, suggested
+            ? 'AI suggested an English name for “{name}”. Review or edit it before confirming.'
+            : 'Could not identify “{name}” confidently. Enter its exact English name, or cancel.');
+    } catch {
+        showSuggestion("", 'AI lookup unavailable for “{name}”. Enter its exact English name, or cancel.');
+    }
+}
+
+$("recognitionCancel").onclick = cancelIngredientRecognition;
+$("recognitionEnglish").oninput = () => {
+    $("recognitionConfirm").disabled = !confirmedEnglishName($("recognitionEnglish").value);
+};
+$("recognitionEnglish").onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); $("recognitionConfirm").click(); }
+    if (event.key === "Escape") cancelIngredientRecognition();
+};
+$("recognitionConfirm").onclick = () => {
+    const pending = ingredientRecognition;
+    if (!pending || pending.epoch !== accountSync.epoch()) { cancelIngredientRecognition(); return; }
+    const english = confirmedEnglishName($("recognitionEnglish").value);
+    if (!english) { $("recognitionStatus").textContent = uiText("Enter one exact English ingredient name."); return; }
+    if (!pending.onConfirm(english)) return;
+    rememberIngredientName(pending.name, english);
+    cancelIngredientRecognition();
+    save();
+    renderPantry();
+};
+for (const id of ["name", "quantity", "unit"]) {
+    $(id).addEventListener("input", () => { if (ingredientRecognition) cancelIngredientRecognition(); });
+}
+
 $("add").onclick = () => {
-
-    const success = addIngredient(
-        $("name").value,
-        Number($("quantity").value),
-        $("unit").value
-    );
-
-    if (success) {
-
-        $("name").value = "";
-
-        $("quantity").value = 1;
-
-        $("name").focus();
+    const raw = $("name").value;
+    const name = canonicalIngredientName(raw);
+    const quantity = Number($("quantity").value);
+    const unit = $("unit").value;
+    const add = english => {
+        const success = addIngredient(english, quantity, unit);
+        if (success) {
+            $("name").value = "";
+            $("quantity").value = 1;
+            $("name").focus();
+        }
+        return success;
+    };
+    if (containsHan(name)) {
+        if (!Number.isFinite(quantity) || quantity < 0 || quantity > 100000 || quantity !== round(quantity)) {
+            $("pantryMessage").textContent = "Enter a quantity with up to 3 decimal places.";
+            return;
+        }
+        void requestIngredientRecognition(raw, add);
+    } else {
+        cancelIngredientRecognition();
+        add(name);
     }
 };
 
@@ -351,17 +269,90 @@ document.querySelectorAll("[data-name]")
 // =====================================================
 // DISPLAY AND EDIT INGREDIENTS
 // =====================================================
+function getExpiryStatus(expiryDate) {
+    if (!expiryDate) return null;
+
+    const now = new Date();
+
+    const today = Date.UTC(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate()
+    );
+
+    const expiry = new Date(
+        `${expiryDate}T00:00:00Z`
+    ).getTime();
+
+    if (!Number.isFinite(expiry)) return null;
+
+    const days = Math.round(
+        (expiry - today) / 86400000
+    );
+
+    if (days < 0) {
+        return {
+            label: uiText("Date passed — review item"),
+            type: "expired"
+        };
+    }
+
+    if (days === 0) {
+        return {
+            label: uiText("Date is today"),
+            type: "soon"
+        };
+    }
+
+    return {
+        label: uiFormat(days === 1 ? "{n} day remaining" : "{n} days remaining", { n: days }),
+        type: days <= 3 ? "soon" : "fresh"
+    };
+}
+
+function getExpiryCandidates() {
+    return pantry.filter(item =>
+        item.quantity > 0 &&
+        item.condition === "normal" &&
+        getExpiryStatus(item.expiryDate)?.type === "soon"
+    );
+}
+
+function updateExpiryRescueButton() {
+    const candidates = getExpiryCandidates();
+    const button = $("prioritiseExpiry");
+
+    button.hidden = candidates.length === 0;
+
+    button.textContent =
+        uiFormat(candidates.length === 1 ? "Prioritise {n} approaching-expiry ingredient" : "Prioritise {n} approaching-expiry ingredients", { n: candidates.length });
+}
+
+$("prioritiseExpiry").onclick = () => {
+    const candidates = getExpiryCandidates();
+
+    candidates.forEach(item => {
+        item.condition = "first";
+    });
+
+    refresh();
+
+    $("pantryMessage").textContent =
+        uiFormat("{n} ingredient(s) marked as Use soon.", { n: candidates.length });
+};
 
 function renderPantry() {
 
     $("ingredients").innerHTML = "";
 
+    updateExpiryRescueButton();
+
     if (!pantry.length) {
 
         $("ingredients").innerHTML = `
             <div class="empty">
-                <h3>Nothing on the counter yet</h3>
-                <p>Add ingredients above, scan a photo, or load the sample fridge to test.</p>
+                <h3>${uiText("Nothing on the counter yet")}</h3>
+                <p>${uiText("Add ingredients above, scan a photo, or load the sample fridge to test.")}</p>
             </div>
         `;
 
@@ -369,6 +360,8 @@ function renderPantry() {
     }
 
     pantry.forEach((item, index) => {
+
+        const expiryStatus = getExpiryStatus(item.expiryDate);
 
         const card = document.createElement("div");
 
@@ -385,13 +378,13 @@ function renderPantry() {
         card.innerHTML = `
             <div class="ingredient-top">
                 <div class="name-slot">
-                    <button class="ingredient-name-btn" type="button" title="Click to rename">
-                        ${escapeHtml(item.name)}
+                    <button class="ingredient-name-btn" type="button" title="${uiText("Click to rename")}">
+                        ${escapeHtml(ingredientDisplayName(item.name))}
                     </button>
-                    ${item.unconfirmed ? `<span class="unconfirmed-tag">check qty</span>` : ""}
+                    ${item.unconfirmed ? `<span class="unconfirmed-tag">${uiText("check qty")}</span>` : ""}
                 </div>
 
-                <button class="remove" type="button" aria-label="Remove ingredient">
+                <button class="remove" type="button" aria-label="${uiText("Remove ingredient")}">
                     ×
                 </button>
             </div>
@@ -403,27 +396,41 @@ function renderPantry() {
                     min="0"
                     max="100000"
                     step="0.001"
-                    aria-label="Available quantity"
+                    aria-label="${uiText("Available quantity")}"
                     value="${escapeHtml(item.quantity)}">
 
-                <select class="unit" aria-label="Unit">
+                <select class="unit" aria-label="${uiText("Unit")}">
                     ${units.map(unit => `
                         <option value="${unit}" ${unit === item.unit ? "selected" : ""}>
-                            ${unit}
+                            ${uiText(unit)}
                         </option>
                     `).join("")}
                 </select>
             </div>
 
-            <div class="condition-pills" role="group" aria-label="Ingredient priority">
+            <label class = "ingredient-expiry">
+                <span>${uiText("Expiry date (optional)")}</span>
+                <input
+                    type="date"
+                    class="expiry-date"
+                    value="${escapeHtml(item.expiryDate || "")}">
+            </label>
+
+            ${expiryStatus ? `
+                <span class="expiry-badge ${expiryStatus.type}">
+                    ${escapeHtml(expiryStatus.label)}
+                </span>
+            ` : ""}
+
+            <div class="condition-pills" role="group" aria-label="${uiText("Ingredient priority")}">
                 <button type="button" data-cond="normal" class="${item.condition === "normal" ? "active" : ""}">
-                    Normal
+                    ${uiText("Normal")}
                 </button>
                 <button type="button" data-cond="first" class="${item.condition === "first" ? "active" : ""}">
-                    Use soon
+                    ${uiText("Use soon")}
                 </button>
                 <button type="button" data-cond="exclude" class="${item.condition === "exclude" ? "active" : ""}">
-                    Exclude
+                    ${uiText("Exclude")}
                 </button>
             </div>
         `;
@@ -442,30 +449,31 @@ function renderPantry() {
             input.focus();
             input.select();
 
-            const commit = () => {
-                const newName = clean(input.value);
-
-                if (!newName || newName.length > 80) {
-                    renderPantry();
-                    return;
+            let cancelled = false;
+            const finishRename = newName => {
+                if (!pantry.includes(item)) {
+                    $("pantryMessage").textContent = uiText("Ingredient no longer in pantry.");
+                    return false;
                 }
-
-                const duplicate = pantry.some(
-                    (other, otherIndex) =>
-                        otherIndex !== index &&
-                        clean(other.name) === newName
-                );
-
-                if (duplicate) {
-                    $("pantryMessage").textContent =
-                        `"${newName}" is already in your pantry.`;
+                if (!newName || newName.length > 80) { renderPantry(); return false; }
+                if (pantry.some(other => other !== item && canonicalIngredientName(other.name) === newName)) {
+                    $("pantryMessage").textContent = `"${newName}" is already in your pantry.`;
                     renderPantry();
-                    return;
+                    return false;
                 }
-
                 item.name = newName;
                 delete item.unconfirmed;
                 refresh();
+                return true;
+            };
+            const commit = () => {
+                if (cancelled || !pantry.includes(item)) return;
+                const raw = input.value;
+                const newName = canonicalIngredientName(raw);
+                if (containsHan(newName)) {
+                    renderPantry();
+                    void requestIngredientRecognition(raw, finishRename, true);
+                } else finishRename(newName);
             };
 
             input.onkeydown = e => {
@@ -473,6 +481,7 @@ function renderPantry() {
                     e.preventDefault();
                     input.blur();
                 } else if (e.key === "Escape") {
+                    cancelled = true;
                     renderPantry();
                 }
             };
@@ -496,6 +505,7 @@ function renderPantry() {
             }
             save();
             invalidate();
+            updateExpiryRescueButton();
         };
 
         // Change measurement unit
@@ -503,6 +513,18 @@ function renderPantry() {
             item.unit = event.target.value;
             save();
             invalidate();
+        };
+
+        // Change expiry date
+        card.querySelector(".expiry-date").onchange = event => {
+            if (event.target.value) {
+                item.expiryDate = event.target.value;
+            } else {
+                delete item.expiryDate;
+            }
+
+            save();
+            renderPantry();
         };
 
         // 3-way status pill toggle
@@ -578,22 +600,14 @@ function updateMode() {
     };
 
     $("modeInfo").textContent =
-        descriptions[$("mode").value];
+        uiText(descriptions[$("mode").value]);
 }
 
-[
-    "mode",
-    "people",
-    "minutes",
-    "vegan",
-    "menu",
-    "michelin",
-    "cuisine",
-    "custom"
-].forEach(id => {
+preferenceIds.forEach(id => {
     $(id).addEventListener("input", () => {
         invalidate();
         updateMode();
+        save();
     });
 });
 
@@ -607,12 +621,22 @@ async function generate() {
 
     if ($("generate").disabled) return;
 
+    const canonicalNames = pantry.map(item => canonicalIngredientName(item.name));
+    if (canonicalNames.some(containsHan)) {
+        $("status").textContent = uiText("Check unsupported Chinese ingredient names in your pantry before planning.");
+        return;
+    }
+    if (new Set(canonicalNames).size !== canonicalNames.length) {
+        $("status").textContent = uiText("Some pantry items have the same ingredient identity. Combine or rename them before planning.");
+        return;
+    }
+
     if (!pantry.some(item =>
         item.quantity > 0 &&
         item.condition !== "exclude")) {
 
         $("status").textContent =
-            "Add at least one available ingredient with a quantity above 0.";
+            uiText("Add at least one available ingredient with a quantity above 0.");
         return;
     }
 
@@ -623,7 +647,7 @@ async function generate() {
         item.quantity !== round(item.quantity))) {
 
         $("status").textContent =
-            "Check your ingredient quantities (up to 3 decimal places).";
+            uiText("Check your ingredient quantities (up to 3 decimal places).");
         return;
     }
 
@@ -633,7 +657,7 @@ async function generate() {
             item.condition === "first")) {
 
         $("status").textContent =
-            "Flag at least one perishable item as 'Use soon' for Waste Rescue mode.";
+            uiText("Flag at least one perishable item as 'Use soon' for Waste Rescue mode.");
         return;
     }
 
@@ -644,12 +668,12 @@ async function generate() {
         people > 8) {
 
         $("status").textContent =
-            "Choose between 1 and 8 servings.";
+            uiText("Choose between 1 and 8 servings.");
         return;
     }
 
     const request = {
-        ingredients: pantry,
+        ingredients: pantry.map(item => ({ ...item, name: canonicalIngredientName(item.name) })),
         people,
         minutes: Number($("minutes").value),
         mode: $("mode").value,
@@ -657,61 +681,122 @@ async function generate() {
         menu: $("menu").checked,
         michelin: $("michelin").checked,
         cuisine: $("cuisine").value,
-        custom: $("custom").value
+        custom: $("custom").value,
+        language: currentLanguage
     };
 
     invalidate();
 
     const currentRevision = revision;
+    const controller = new AbortController();
+    mealGeneration = controller;
+    const requestedOptions = Number($("mealOptions").value);
 
     $("generate").disabled = true;
-    $("generate").textContent = "Planning menu & verifying quantities...";
+    $("generate").textContent = uiText("Planning meals & verifying quantities...");
 
     $("results").innerHTML = `
         <div class="loading">
             <div class="spinner"></div>
-            <h2>Drafting tonight’s menu</h2>
+            <h2>${uiMarkup("Drafting tonight’s options")}</h2>
             <p class="muted">
-                Cross-checking quantities, exclusions, and perishable rescue targets.
+                ${uiMarkup("Each meal is generated and checked independently. Verified recommendations will appear as they finish.")}
             </p>
         </div>
     `;
 
+    const combined = {
+        aiCalls: 0,
+        rejectedDrafts: 0,
+        repaired: 0,
+        accepted: 0,
+        trace: []
+    };
+    const signatures = new Set();
+    const warnings = [];
+    let completed = 0;
+
+    // Each option has its own HTTP request and timeout. A slow draft
+    // cannot prevent the other verified recipes from being displayed.
+    async function generateOption(optionId) {
+        try {
+            const data = await api(
+                "/api/plan",
+                { ...request, optionId },
+                controller.signal
+            );
+
+            if (controller.signal.aborted || currentRevision !== revision) return;
+
+            totalRecipeRequests += data.report.aiCalls;
+            combined.aiCalls += data.report.aiCalls;
+            combined.rejectedDrafts += data.report.rejectedDrafts;
+            combined.repaired += data.report.repaired;
+            combined.trace.push(...data.report.trace);
+
+            for (const plan of data.plans) {
+                plan.translationRequested = request.language === "zh";
+                const signature = plan.dishes.map(dish => clean(dish.name)).sort().join("|");
+                if (signatures.has(signature)) {
+                    combined.trace.push({
+                        attempt: 0,
+                        id: optionId,
+                        status: "Duplicate omitted",
+                        message: "An identical recommendation is already displayed."
+                    });
+                    continue;
+                }
+                signatures.add(signature);
+                plans.push(plan);
+            }
+
+            if (data.report.warning) warnings.push(data.report.warning);
+
+        } catch (error) {
+            if (controller.signal.aborted || currentRevision !== revision) return;
+            warnings.push(error.message);
+            combined.trace.push({
+                attempt: 0,
+                id: optionId,
+                status: "Option unavailable",
+                message: error.message
+            });
+        }
+
+        if (controller.signal.aborted || currentRevision !== revision) return;
+
+        completed++;
+        combined.accepted = plans.length;
+        plans.sort((a, b) => b.score - a.score || a.buy.length - b.buy.length || a.minutes - b.minutes);
+        $("apiUsage").textContent = uiFormat("Session requests: {n}", { n: totalRecipeRequests });
+        renderReport(combined);
+
+        if (plans.length || completed === requestedOptions) {
+            const firstVisibleResult = !document.querySelector("#results .recipe-card");
+            renderResults(requestedOptions - completed, warnings, combined.trace);
+            if (firstVisibleResult && !activePlan) {
+                $("results").scrollIntoView({ behavior: "smooth" });
+            }
+        }
+        const progress = uiFormat("{n} of {total} verified meal options", { n: plans.length, total: requestedOptions });
+        $("status").textContent = completed < requestedOptions
+            ? uiFormat("{progress} ready · {n} still checking…", { progress, n: requestedOptions - completed })
+            : plans.length < requestedOptions
+                ? `${uiFormat("{progress} ready.", { progress })} ${warnings[0] || uiText("Some alternatives did not pass the checks or were duplicates.")}`
+                : uiFormat("{progress} ready.", { progress });
+    }
+
     try {
-
-        const data = await api("/api/plan", request);
-
-        totalRecipeRequests += data.report.aiCalls;
-
-        $("apiUsage").textContent =
-            `Session requests: ${totalRecipeRequests}`;
-
-        if (currentRevision !== revision) return;
-
-        plans = data.plans;
-
-        renderReport(data.report);
-        renderResults();
-
-        $("status").textContent =
-            data.report.warning ||
-            `${plans.length} verified option${plans.length === 1 ? "" : "s"} ready.`;
-
-        $("results").scrollIntoView({
-            behavior: "smooth"
-        });
-
-    } catch (error) {
-
-        if (currentRevision !== revision) return;
-
-        $("results").innerHTML = "";
-        $("status").textContent = error.message;
+        await Promise.allSettled(
+            Array.from({ length: requestedOptions }, (_, index) => generateOption(index + 1))
+        );
 
     } finally {
-
-        $("generate").disabled = false;
-        $("generate").textContent = "Plan tonight’s meal →";
+        if (mealGeneration === controller) {
+            mealGeneration = null;
+            $("generate").disabled = false;
+            $("generate").textContent = uiText("Plan tonight’s meal →");
+        }
     }
 }
 
@@ -769,7 +854,7 @@ function renderReport(report) {
     $("reportStats").innerHTML =
         values.map(([value, label]) => `
             <div class="stat">
-                <small>${label}</small>
+                <small>${uiMarkup(label)}</small>
                 <strong>${value}</strong>
             </div>
         `).join("");
@@ -779,12 +864,12 @@ function renderReport(report) {
 
             const success =
                 entry.status === "Accepted" ||
-                entry.status === "Corrected";
+                entry.status === "Corrected" || entry.status === "Translation accepted";
 
             return `
                 <div class="trace-row">
                     <strong class="${success ? "good" : "bad"}">
-                        Pass ${entry.attempt}${entry.id ? ` · Draft ${entry.id}` : ""} · ${escapeHtml(entry.status)}
+                        ${entry.attempt ? `${uiMarkup("Pass {n}", { n: entry.attempt })} · ` : ""}${entry.id ? `${uiMarkup("Draft {n}", { n: entry.id })} · ` : ""}${uiMarkup(entry.status)}
                     </strong>
                     <p>${escapeHtml(entry.message)}</p>
                 </div>
@@ -801,21 +886,21 @@ function ingredientList(items) {
     const prioritySet = new Set(
         pantry
             .filter(p => p.condition === "first")
-            .map(p => clean(p.name))
+            .map(p => canonicalIngredientName(p.name))
     );
 
     return `
         <ul class="cookbook-ingredients">
             ${items.map(item => {
-        const isRescued = prioritySet.has(clean(item.name));
+        const isRescued = prioritySet.has(canonicalIngredientName(item.name));
         return `
                     <li>
                         <span class="ing-name">
-                            ${escapeHtml(item.name)}
-                            ${isRescued ? `<span class="rescue-dot" title="Rescues a 'Use soon' item"></span>` : ""}
+                            ${ingredientNameMarkup(item.name)}
+                            ${isRescued ? `<span class="rescue-dot" title="${escapeHtml(uiText("Rescues a 'Use soon' item"))}"></span>` : ""}
                         </span>
                         <span class="ing-qty">
-                            ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}
+                            ${escapeHtml(item.quantity)} ${uiMarkup(item.unit)}
                         </span>
                     </li>
                 `;
@@ -835,16 +920,16 @@ function utilizationHtml(plan) {
     return `
         <div class="rescue">
             <div class="rescue-header">
-                <strong>${plan.rescueScore}% perishable rescue rate</strong>
-                <small>Share of "Use soon" items cooked in this meal</small>
+                <strong>${plan.rescueScore}% ${uiMarkup("perishable rescue rate")}</strong>
+                <small>${uiMarkup("Share of \"Use soon\" items cooked in this meal")}</small>
             </div>
 
             <div class="rescue-grid">
                 ${plan.utilization.map(item => `
                     <div class="rescue-item">
                         <small>
-                            <span>${escapeHtml(item.name)}</span>
-                            <span>${item.used}/${item.available} ${escapeHtml(item.unit)} (${item.percentage}%)</span>
+                            <span>${ingredientNameMarkup(item.name)}</span>
+                            <span>${item.used}/${item.available} ${uiMarkup(item.unit)} (${item.percentage}%)</span>
                         </small>
                         <div class="progress">
                             <div style="width:${item.percentage}%"></div>
@@ -860,34 +945,97 @@ function utilizationHtml(plan) {
 // DISPLAY RECIPES
 // =====================================================
 
-function renderResults() {
+// Localized prose is display-only. English recipe steps remain the cooking reference.
+function localizedRecipeText(original, translated, culinary = false) {
+    const english = culinary ? formatCulinaryText(original) : escapeHtml(original);
+    if (typeof translated !== "string" || !translated.trim()) return english;
+    const chinese = escapeHtml(translated);
+    if (culinary) {
+        return '<span data-recipe-zh lang="zh-Hans"' + (currentLanguage === "zh" ? "" : " hidden") +
+            '>' + chinese + '<br></span><span lang="en">' + english + '</span>';
+    }
+    return '<span data-recipe-zh lang="zh-Hans"' + (currentLanguage === "zh" ? "" : " hidden") +
+        '>' + chinese + '</span><span data-recipe-en lang="en"' + (currentLanguage === "zh" ? " hidden" : "") +
+        '>' + english + '</span>';
+}
+
+function recipeExplanationMarkup(plan) {
+    const english = plan.explanation || "";
+    const rescue = english.match(/^Uses (\d+(?:\.\d+)?)% of your priority ingredients on average, without extra shopping\.$/);
+    const match = english.match(/^Matches (\d+(?:\.\d+)?)% of required ingredient types and uses (\d+) priority ingredient\(s\)\.$/);
+    const chinese = rescue ? `平均使用${rescue[1]}%的优先食材，无需额外采购。`
+        : match ? `现有食材满足${match[1]}%的所需食材种类，使用${match[2]}种优先食材。` : "";
+    return localizedRecipeText(english, chinese);
+}
+
+function recipeTranslationNote(plan) {
+    const key = plan.chineseDishes
+        ? (plan.chineseTranslationPartial
+            ? "Some Chinese fields could not be verified. Those fields stay in English; English instructions remain the reference."
+            : "AI-assisted Chinese translation. English instructions remain the reference.")
+        : plan.translationRequested
+            ? "Chinese translation unavailable. Showing the original verified English recipe."
+            : "Generate in Chinese mode to request a Chinese translation.";
+    return '<p class="muted" data-recipe-zh' + (currentLanguage === "zh" ? "" : " hidden") + '>' + uiMarkup(key) + '</p>';
+}
+
+function renderResults(remaining = 0, warnings = [], trace = []) {
 
     if (!plans.length) {
+        const failures = [...new Set(warnings.filter(Boolean))];
+        const rejections = trace.filter(entry => entry.status === "Rejected");
+        const latestRejectionByOption = new Map(
+            rejections.map(entry => [entry.id, entry.message])
+        );
+        const reasons = [...new Set(latestRejectionByOption.values())];
+        const title = failures.length
+            ? (reasons.length ? "No verified recipes returned" : "AI could not complete the meal suggestions")
+            : "No recipes matched every constraint";
+        const advice = failures.length
+            ? "An AI request failed or did not finish. Try again, or select fewer meal options. See the specific reason below."
+            : "Try adding another staple, relaxing your maximum cooking time, or switching from Strict to Flexible mode.";
 
         $("results").innerHTML = `
             <div class="panel">
-                <h2>No recipes matched every constraint</h2>
-                <p class="muted">
-                    Try adding another staple, relaxing your max cooking time, or switching from Strict to Flexible mode.
-                </p>
+                <h2>${uiMarkup(title)}</h2>
+                <p class="muted">${uiMarkup(advice)}</p>
+                ${failures.length ? `
+                    <div role="alert">
+                        <strong>${uiMarkup("AI request issues")}</strong>
+                        <ul>${failures.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+                    </div>` : ""}
+                ${reasons.length ? `
+                    <div>
+                        <strong>${uiMarkup("Why recipes were rejected")}</strong>
+                        <ul>${reasons.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+                    </div>` : ""}
                 <button id="retry" class="secondary" type="button">
-                    Try again
+                    ${uiMarkup("Try again")}
+                </button>
+                <button id="viewValidation" class="secondary" type="button">
+                    ${uiMarkup("View validation details")}
                 </button>
             </div>
         `;
 
         $("retry").onclick = generate;
+        $("viewValidation").onclick = () => {
+            $("report").querySelector("details").open = true;
+            $("report").scrollIntoView({ behavior: "smooth" });
+        };
         return;
     }
 
+    $("recipeSaveFeedback").hidden = false;
     $("results").innerHTML = `
         <div class="results-header">
             <div>
-                <p class="eyebrow">03 / Verified Recommendations</p>
-                <h2>Recommended for tonight</h2>
+                <p class="eyebrow">${uiMarkup("03 / Verified Recommendations")}</p>
+                <h2>${uiMarkup("Recommended for tonight")}</h2>
+                ${remaining ? `<p class="muted" role="status">${uiMarkup(remaining === 1 ? "{n} more option being checked…" : "{n} more options being checked…", { n: remaining })}</p>` : ""}
             </div>
-            <button id="regenerateTop" class="secondary" type="button">
-                ↻ Draft alternatives
+            <button id="regenerateTop" class="secondary" type="button" ${remaining ? "disabled" : ""}>
+                ${uiMarkup("↻ Draft alternatives")}
             </button>
         </div>
     `;
@@ -895,7 +1043,7 @@ function renderResults() {
     $("regenerateTop").onclick = generate;
 
     const servingsCount = Number($("people").value);
-    const servingsLabel = `${servingsCount} ${servingsCount === 1 ? "serving" : "servings"}`;
+    const servingsLabel = uiMarkup(servingsCount === 1 ? "{n} serving" : "{n} servings", { n: servingsCount });
 
     plans.forEach((plan, index) => {
 
@@ -903,43 +1051,43 @@ function renderResults() {
         card.className = "recipe-card";
 
         const dishCount = plan.dishes.length;
-        const dishLabel = dishCount === 1 ? "1 dish" : `${dishCount} courses`;
+        const dishLabel = dishCount === 1 ? uiMarkup("1 dish") : uiMarkup("{n} courses", { n: dishCount });
 
-        const details = plan.dishes.map(dish => `
+        const details = plan.dishes.map((dish, dishIdx) => `
             <div class="recipe-section">
                 <div class="dish-header">
-                    <h3>${escapeHtml(dish.name)}</h3>
-                    <span class="badge">${escapeHtml(dish.difficulty)}</span>
+                    <h3>${localizedRecipeText(dish.name, plan.chineseDishes?.[dishIdx]?.name)}</h3>
+                    <span class="badge">${uiMarkup(dish.difficulty)}</span>
                 </div>
 
                 <p class="dish-description">
-                    ${escapeHtml(dish.description)}
+                    ${localizedRecipeText(dish.description, plan.chineseDishes?.[dishIdx]?.description)}
                 </p>
 
                 <div class="dish-columns">
                     <div>
-                        <h4 class="dish-col-title">Ingredients</h4>
+                        <h4 class="dish-col-title">${uiMarkup("Ingredients")}</h4>
                         ${ingredientList(dish.ingredients)}
                     </div>
 
                     <div>
                         <div class="flavor-note">
-                            <strong>Flavor &amp; balance</strong>
-                            <p>${escapeHtml(dish.pairing)}</p>
+                            <strong>${uiMarkup("Flavor & balance")}</strong>
+                            <p>${localizedRecipeText(dish.pairing, plan.chineseDishes?.[dishIdx]?.pairing)}</p>
                         </div>
 
                         ${$("michelin").checked && dish.upgrade ? `
                             <div class="upgrade">
-                                <strong>Chef’s technique &amp; plating</strong>
-                                <p>${formatCulinaryText(dish.upgrade)}</p>
+                                <strong>${uiMarkup("Chef’s technique & plating")}</strong>
+                                <p>${localizedRecipeText(dish.upgrade, plan.chineseDishes?.[dishIdx]?.upgrade, true)}</p>
                             </div>
                         ` : ""}
 
                         <details>
-                            <summary>Preview method (${dish.steps.length} steps)</summary>
+                            <summary>${uiMarkup("Preview method ({n} steps)", { n: dish.steps.length })}</summary>
                             <ol>
-                                ${dish.steps.map(step =>
-            `<li>${formatCulinaryText(step)}</li>`
+                                ${dish.steps.map((step, stepIdx) =>
+            `<li>${localizedRecipeText(step, plan.chineseDishes?.[dishIdx]?.steps?.[stepIdx], true)}</li>`
         ).join("")}
                             </ol>
                         </details>
@@ -951,20 +1099,22 @@ function renderResults() {
         card.innerHTML = `
             <div class="recipe-meta-bar">
                 <div class="recipe-meta-left">
-                    <span class="badge">${plan.match}% in pantry</span>
-                    <span>${plan.minutes} min</span>
+                    <span class="badge">${plan.match}% ${uiMarkup("in pantry")}</span>
+                    <span>${plan.minutes} ${uiMarkup("min")}</span>
                     <span>·</span>
                     <span>${servingsLabel}</span>
                     <span>·</span>
                     <span>${dishLabel}</span>
                 </div>
 
-                ${index === 0 ? `<span class="rank-tag">Best fit</span>` : ""}
+                ${index === 0 ? `<span class="rank-tag">${uiMarkup("Best fit")}</span>` : ""}
             </div>
 
             <p class="recipe-rationale">
-                ${escapeHtml(plan.explanation)}
+                ${recipeExplanationMarkup(plan)}
             </p>
+
+            ${recipeTranslationNote(plan)}
 
             ${utilizationHtml(plan)}
 
@@ -972,17 +1122,17 @@ function renderResults() {
 
             ${plan.dishes.length > 1 ? `
                 <div class="recipe-section">
-                    <h4 class="dish-col-title">Combined menu quantities</h4>
+                    <h4 class="dish-col-title">${uiMarkup("Combined menu quantities")}</h4>
                     ${ingredientList(plan.need)}
                 </div>
             ` : ""}
 
             ${plan.buy.length ? `
                 <div class="shopping-delta">
-                    <strong>Shopping delta (missing quantities)</strong>
+                    <strong>${uiMarkup("Shopping delta (missing quantities)")}</strong>
                     ${ingredientList(plan.buy)}
-                    <button class="secondary copy" type="button" style="margin-top: 10px;">
-                        Copy buy-list
+                    <button class="secondary copy copy-shopping-list" type="button">
+                        ${uiMarkup("Copy buy-list")}
                     </button>
                 </div>
             ` : ""}
@@ -990,18 +1140,43 @@ function renderResults() {
             <div class="recipe-footer-bar">
                 <span class="${plan.buy.length ? "muted" : "good"}">
                     ${plan.buy.length
-                ? `${plan.buy.length} extra item${plan.buy.length === 1 ? "" : "s"} needed before cooking`
-                : "✓ Every quantity is covered by your current inventory"}
+                ? uiMarkup(plan.buy.length === 1 ? "{n} extra item needed before cooking" : "{n} extra items needed before cooking", { n: plan.buy.length })
+                : uiMarkup("✓ Every quantity is covered by your current inventory")}
                 </span>
 
+                <button class="secondary save-recipe" type="button" aria-pressed="false">${uiMarkup("♡ Save recipe")}</button>
                 <button class="primary start" type="button">
-                    ${plan.buy.length ? "Review & cook →" : "Start cooking →"}
+                    ${uiMarkup(plan.buy.length ? "Review & cook →" : "Start cooking →")}
                 </button>
             </div>
+
+            <p class="card-save-feedback" aria-hidden="true"></p>
         `;
 
         card.querySelector(".start").onclick =
             () => startCooking(index);
+
+        const recipe = recipeSnapshot(plan, servingsCount);
+        const saveButton = card.querySelector(".save-recipe");
+        function updateSaveButton() {
+            const saved = findSavedRecipe(recipe);
+            saveButton.innerHTML = uiMarkup(saved ? "♥ Saved" : "♡ Save recipe");
+            saveButton.setAttribute("aria-pressed", String(!!saved));
+        }
+        updateSaveButton();
+        saveButton.onclick = () => {
+            $("cookbookMessage").textContent = "";
+
+            toggleSavedRecipe(recipe);
+            updateSaveButton();
+
+            document.querySelectorAll(".card-save-feedback").forEach(element => {
+                element.textContent = "";
+            });
+
+            card.querySelector(".card-save-feedback").textContent =
+                $("cookbookMessage").textContent;
+        };
 
         const copyButton = card.querySelector(".copy");
 
@@ -1013,9 +1188,9 @@ function renderResults() {
 
                 try {
                     await navigator.clipboard.writeText(text);
-                    copyButton.textContent = "✓ Copied to clipboard";
+                    copyButton.innerHTML = uiMarkup("✓ Copied to clipboard");
                 } catch {
-                    copyButton.textContent = "Clipboard unavailable";
+                    copyButton.innerHTML = uiMarkup("Clipboard unavailable");
                 }
             };
         }
@@ -1044,30 +1219,30 @@ function startCooking(index) {
     $("cooking").hidden = false;
     $("cookingMessage").textContent = "";
 
-    $("cookingTitle").textContent =
-        activePlan.dishes.map(dish => dish.name).join(" + ");
+    $("cookingTitle").innerHTML =
+        activePlan.dishes.map((dish, dishIdx) => localizedRecipeText(dish.name, activePlan.chineseDishes?.[dishIdx]?.name)).join(" + ");
 
-    $("steps").innerHTML = "";
+    $("steps").innerHTML = recipeTranslationNote(activePlan);
 
     if (activePlan.buy.length) {
 
         $("steps").innerHTML += `
             <div class="shopping-delta">
-                <strong>Missing ingredients check</strong>
+                <strong>${uiMarkup("Missing ingredients check")}</strong>
                 ${ingredientList(activePlan.buy)}
-                <label style="display:flex; align-items:center; gap:8px; margin-top:12px; cursor:pointer;">
+                <label class="purchase-confirmation">
                     <input type="checkbox" id="purchased">
-                    <span>I picked up these extra quantities</span>
+                    <span>${uiMarkup("I picked up these extra quantities")}</span>
                 </label>
             </div>
         `;
     }
 
-    activePlan.dishes.forEach(dish => {
+    activePlan.dishes.forEach((dish, dishIdx) => {
 
         $("steps").innerHTML += `
-            <div class="recipe-section" style="margin-top:16px; padding-top:16px;">
-                <h3>${escapeHtml(dish.name)}</h3>
+            <div class="recipe-section cooking-recipe-section">
+                <h3>${localizedRecipeText(dish.name, activePlan.chineseDishes?.[dishIdx]?.name)}</h3>
                 ${ingredientList(dish.ingredients)}
             </div>
         `;
@@ -1081,9 +1256,9 @@ function startCooking(index) {
                     <input type="checkbox" class="cook-check">
                     <span class="step-body">
                         <span class="step-num">${String(stepIdx + 1).padStart(2, "0")}</span>
-                        ${formatCulinaryText(step)}
+                        ${localizedRecipeText(step, activePlan.chineseDishes?.[dishIdx]?.steps?.[stepIdx], true)}
                         ${detectedMins
-                    ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">Set ${detectedMins}m timer</button>`
+                    ? `<button type="button" class="step-timer-chip" data-mins="${detectedMins}">${uiMarkup("Set {n}m timer", { n: detectedMins })}</button>`
                     : ""}
                     </span>
                 </label>
@@ -1092,9 +1267,9 @@ function startCooking(index) {
 
         if ($("michelin").checked && dish.upgrade) {
             $("steps").innerHTML += `
-                <div class="upgrade" style="margin-top:12px;">
-                    <strong>Chef’s finishing touch</strong>
-                    <p>${formatCulinaryText(dish.upgrade)}</p>
+                <div class="upgrade finishing-touch">
+                    <strong>${uiMarkup("Chef’s finishing touch")}</strong>
+                    <p>${localizedRecipeText(dish.upgrade, activePlan.chineseDishes?.[dishIdx]?.upgrade, true)}</p>
                 </div>
             `;
         }
@@ -1138,27 +1313,43 @@ $("finish").onclick = () => {
 
     if (!checks.length || remaining > 0) {
         $("cookingMessage").textContent =
-            `Check off ${remaining} remaining cooking step${remaining === 1 ? "" : "s"} before completing.`;
+            uiFormat(remaining === 1 ? "Check off {n} remaining cooking step before completing." : "Check off {n} remaining cooking steps before completing.", { n: remaining });
         return;
     }
 
     if (activePlan.buy.length && !$("purchased").checked) {
         $("cookingMessage").textContent =
-            "Confirm above that you picked up the missing ingredients first.";
+            uiText("Confirm above that you picked up the missing ingredients first.");
         return;
     }
 
     $("cookingMessage").textContent = "";
 
+    let priorityWeightGrams = 0;
+
     for (const required of activePlan.need) {
         const item = pantry.find(ingredient =>
-            clean(ingredient.name) === clean(required.name)
+            canonicalIngredientName(ingredient.name) === canonicalIngredientName(required.name)
         );
 
         if (item && item.condition !== "exclude") {
+            const previousQuantity = item.quantity;
+
             item.quantity = round(
                 Math.max(0, item.quantity - required.quantity)
             );
+
+            const consumed = previousQuantity - item.quantity;
+
+            if (item.condition === "first" &&
+                required.unit === item.unit) {
+
+                if (item.unit === "g") {
+                    priorityWeightGrams += consumed;
+                } else if (item.unit === "kg") {
+                    priorityWeightGrams += consumed * 1000;
+                }
+            }
         }
     }
 
@@ -1167,91 +1358,21 @@ $("finish").onclick = () => {
         date: new Date().toISOString(),
         servings: Number($("people").value),
         priorityUses: activePlan.first.length,
+        priorityWeightGrams: round(priorityWeightGrams),
         hadPriority: activePlan.utilization.length > 0,
         rescueScore: activePlan.rescueScore,
         noShopping: activePlan.buy.length === 0,
-        utilization: activePlan.utilization
+        utilization: activePlan.utilization,
+        recipe: recipeSnapshot(activePlan, Number($("people").value))
     });
 
     refresh();
 
     $("pantryMessage").textContent =
-        "Meal logged — used quantities deducted from your pantry.";
+        uiText("Meal logged — used quantities deducted from your pantry.");
 
-    $("impact").scrollIntoView({
-        behavior: "smooth"
-    });
-};
-
-// =====================================================
-// IMPACT DASHBOARD
-// =====================================================
-
-function renderImpact() {
-
-    const mealCount = cookingHistory.length;
-
-    const priorityUses = cookingHistory.reduce(
-        (total, meal) => total + meal.priorityUses,
-        0
-    );
-
-    const withoutShopping = cookingHistory.filter(
-        meal => meal.noShopping
-    ).length;
-
-    const priorityMeals = cookingHistory.filter(
-        meal => meal.hadPriority
-    );
-
-    const average = priorityMeals.length
-        ? priorityMeals.reduce(
-            (total, meal) => total + meal.rescueScore,
-            0
-        ) / priorityMeals.length
-        : 0;
-
-    $("mealCount").textContent = mealCount;
-    $("priorityCount").textContent = priorityUses;
-    $("noShopCount").textContent = withoutShopping;
-
-    $("averageRescue").textContent =
-        priorityMeals.length
-            ? `${average.toFixed(1)}%`
-            : "—";
-
-    $("impactBar").style.width =
-        `${Math.min(100, Math.max(0, average))}%`;
-
-    $("impactMessage").textContent =
-        mealCount
-            ? "Tracked across finished cooking sessions. Rescue rate reflects the average share of 'Use soon' perishables cooked per meal."
-            : "Finish cooking a recipe to start logging rescued perishables and zero-trip dinners.";
-
-    $("historyList").innerHTML = cookingHistory.length
-        ? cookingHistory.map(meal => `
-            <div class="history-row">
-                <strong>${escapeHtml(meal.name)}</strong>
-                <p class="muted">
-                    ${new Date(meal.date).toLocaleDateString()}
-                    · ${escapeHtml(meal.servings)} servings
-                    · ${meal.noShopping ? "Zero extra shopping" : "Used shopping delta"}
-                </p>
-                ${meal.hadPriority ? `
-                    <p class="good">
-                        ${escapeHtml(meal.rescueScore)}% perishable rescue rate
-                    </p>
-                ` : ""}
-            </div>
-        `).join("")
-        : `<p class="muted">No cooked meals logged yet.</p>`;
-}
-
-$("resetHistory").onclick = () => {
-    if (!cookingHistory.length) return;
-    cookingHistory = [];
-    save();
-    renderImpact();
+    $("mealLogged").hidden = false;
+    $("mealLogged").scrollIntoView({ behavior: "smooth" });
 };
 
 // =====================================================
@@ -1298,7 +1419,7 @@ $("startTimer").onclick = () => {
         minutes > 180) {
 
         $("cookingMessage").textContent =
-            "Set the timer between 1 and 180 minutes.";
+            uiText("Set the timer between 1 and 180 minutes.");
         return;
     }
 
@@ -1326,7 +1447,7 @@ $("startTimer").onclick = () => {
         if (remaining === 0) {
             clearInterval(timer);
             timer = null;
-            $("timerDisplay").textContent = "Time’s up!";
+            $("timerDisplay").textContent = uiText("Time’s up!");
             if (box) box.classList.add("timer-done");
             playTimerChime();
         }
@@ -1353,6 +1474,7 @@ function readImage(file) {
 
 $("scan").onclick = async () => {
 
+    const accountAtScan = accountSync.epoch();
     const file = $("photo").files[0];
 
     if (!file) {
@@ -1376,6 +1498,7 @@ $("scan").onclick = async () => {
 
         const image = await readImage(file);
         const detected = await api("/api/scan", { image });
+        if (accountAtScan !== accountSync.epoch()) return;
 
         let added = 0;
 
@@ -1384,12 +1507,12 @@ $("scan").onclick = async () => {
             if (pantry.length >= 60) break;
 
             if (pantry.some(item =>
-                clean(item.name) === clean(name))) {
+                canonicalIngredientName(item.name) === canonicalIngredientName(name))) {
                 continue;
             }
 
             pantry.push({
-                name: clean(name),
+                name: canonicalIngredientName(name),
                 quantity: 1,
                 unit: "pieces",
                 condition: "normal",
@@ -1403,16 +1526,16 @@ $("scan").onclick = async () => {
 
         $("scanStatus").textContent =
             detected.length
-                ? `Found ${detected.join(", ")} (${added} added). Adjust quantities or units if needed.`
-                : "No clear ingredients spotted — try a closer angle or add manually.";
+                ? `Found ${detected.join(", ")} (${added} added). Review ingredient names, confirm quantities and units, and add any missing items.`
+                : "No ingredients could be identified confidently. Try a clearer, closer photo or add ingredients manually.";
 
     } catch (error) {
 
-        $("scanStatus").textContent = error.message;
+        if (accountAtScan === accountSync.epoch()) $("scanStatus").textContent = error.message;
 
     } finally {
 
-        $("scan").disabled = false;
+        if (accountAtScan === accountSync.epoch()) $("scan").disabled = false;
     }
 };
 
@@ -1423,7 +1546,7 @@ $("scan").onclick = async () => {
 $("runTests").onclick = async () => {
 
     $("runTests").disabled = true;
-    $("testResults").textContent = "Executing 10 validation cases...";
+    $("testResults").textContent = "Executing validation cases...";
 
     try {
 
@@ -1431,13 +1554,13 @@ $("runTests").onclick = async () => {
         const passed = tests.filter(test => test.passed).length;
 
         $("testResults").innerHTML = `
-            <h3 class="${passed === tests.length ? "good" : "bad"}" style="margin-top:16px; font-family:var(--font-mono); font-size:15px;">
+            <h3 class="validation-summary ${passed === tests.length ? "good" : "bad"}">
                 ${passed}/${tests.length} guardrails passing
             </h3>
 
             ${tests.map(test => `
                 <div class="test-row">
-                    <strong class="${test.passed ? "good" : "bad"}" style="font-family:var(--font-mono);">
+                    <strong class="validation-result ${test.passed ? "good" : "bad"}">
                         ${test.passed ? "PASS" : "FAIL"} · ${escapeHtml(test.name)}
                     </strong>
                     <p class="muted">${escapeHtml(test.explanation)}</p>
@@ -1459,12 +1582,24 @@ $("runTests").onclick = async () => {
 // INITIALIZE APPLICATION
 // =====================================================
 
+function redrawKitchen() {
+    cancelIngredientRecognition();
+    invalidate();
+    renderPantry();
+    updateMode();
+    $("scan").disabled = false;
+    $("scanStatus").textContent = "";
+    $("photo").value = "";
+    $("pantryMessage").textContent = "";
+}
+
 async function initialize() {
 
+    populateIngredientSuggestions();
     load();
     renderPantry();
-    renderImpact();
     updateMode();
+    void accountSync.initialize();
 
     try {
 
@@ -1483,10 +1618,10 @@ async function initialize() {
             $("providerStatus").parentElement.title =
                 `${providerName} (${status.model})`;
         } else {
-            $("providerStatus").textContent = `${providerName} · Key missing`;
+            $("providerStatus").textContent = `${providerName} · Unavailable`;
             $("providerStatus").className = "bad";
             $("status").textContent =
-                "API key not configured — constraint validation suite below is still runnable.";
+                "The shared AI service is temporarily unavailable. You can still run the validation suite.";
         }
 
     } catch (error) {
@@ -1496,5 +1631,21 @@ async function initialize() {
         $("status").textContent = error.message;
     }
 }
+
+$("recipesNav").addEventListener("click", function () {
+    this.href = plans.length > 0 ? "#results" : "#mealSetup";
+});
+
+document.addEventListener("michelinready:languagechange", () => {
+    renderPantry();
+    updateMode();
+    document.querySelectorAll("[data-recipe-zh]").forEach(el => el.hidden = currentLanguage !== "zh");
+    document.querySelectorAll("[data-recipe-en]").forEach(el => el.hidden = currentLanguage === "zh");
+    $("generate").textContent = uiText(mealGeneration ? "Planning meals & verifying quantities..." : "Plan tonight’s meal →");
+    $("apiUsage").textContent = uiFormat("Session requests: {n}", { n: totalRecipeRequests });
+    if (document.querySelector(".timer-box")?.classList.contains("timer-done")) {
+        $("timerDisplay").textContent = uiText("Time's up!");
+    }
+});
 
 initialize();
