@@ -821,3 +821,11 @@ Object.assign(dynamicUiZh, {
   "Translation accepted": "\u7ffb\u8bd1\u68c0\u67e5\u901a\u8fc7",
   "Translation unavailable": "\u7ffb\u8bd1\u6682\u4e0d\u53ef\u7528"
 });
+
+Object.assign(dynamicUiZh, {
+  "Unsupported Chinese ingredient name. Choose a suggestion or enter its specific English name.": "暂未收录这个中文食材名称。请选择输入框中的建议名称，或输入准确的英文名称。"
+});
+Object.assign(translations.zh, {
+  ingredientInputHelp: "输入食材名称可查看中英文建议，例如鸡胸肉、苦瓜、羊角豆、沙葛。未收录的名称请使用准确英文。"
+});
+Object.assign(translations.en, { ingredientInputHelp: "Type an ingredient to see suggestions. Chinese and English names are supported; unlisted names can be entered in English." });

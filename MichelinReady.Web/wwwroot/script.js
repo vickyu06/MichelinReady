@@ -62,7 +62,7 @@ function addIngredient(name, quantity, unit) {
 
     name = canonicalIngredientName(name);
     if (containsHan(name)) {
-        $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.");
+        $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Choose a suggestion or enter its specific English name.");
         return false;
     }
 
@@ -368,7 +368,7 @@ function renderPantry() {
             const commit = () => {
                 const newName = canonicalIngredientName(input.value);
                 if (containsHan(newName)) {
-                    $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Use a supported Chinese name or enter its specific English name.");
+                    $("pantryMessage").textContent = uiText("Unsupported Chinese ingredient name. Choose a suggestion or enter its specific English name.");
                     renderPantry();
                     return;
                 }
@@ -878,6 +878,15 @@ function localizedRecipeText(original, translated, culinary = false) {
         '>' + english + '</span>';
 }
 
+function recipeExplanationMarkup(plan) {
+    const english = plan.explanation || "";
+    const rescue = english.match(/^Uses (\d+(?:\.\d+)?)% of your priority ingredients on average, without extra shopping\.$/);
+    const match = english.match(/^Matches (\d+(?:\.\d+)?)% of required ingredient types and uses (\d+) priority ingredient\(s\)\.$/);
+    const chinese = rescue ? `平均使用${rescue[1]}%的优先食材，无需额外采购。`
+        : match ? `现有食材满足${match[1]}%的所需食材种类，使用${match[2]}种优先食材。` : "";
+    return localizedRecipeText(english, chinese);
+}
+
 function recipeTranslationNote(plan) {
     const key = plan.chineseDishes
         ? (plan.chineseTranslationPartial
@@ -1021,7 +1030,7 @@ function renderResults(remaining = 0, warnings = [], trace = []) {
             </div>
 
             <p class="recipe-rationale">
-                ${escapeHtml(plan.explanation)}
+                ${recipeExplanationMarkup(plan)}
             </p>
 
             ${recipeTranslationNote(plan)}
@@ -1504,6 +1513,7 @@ function redrawKitchen() {
 
 async function initialize() {
 
+    populateIngredientSuggestions();
     load();
     renderPantry();
     updateMode();

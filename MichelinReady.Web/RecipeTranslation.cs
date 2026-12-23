@@ -10,21 +10,25 @@ internal sealed record IndexedTranslationRepairResponse(Dictionary<string, Dicti
 internal static class RecipeTranslation
 {
     private static readonly Regex Token = new(@"\[\[P\d+\]\]", RegexOptions.CultureInvariant);
+    private static int TokenIndex(Match match) => int.Parse(match.Value.AsSpan(3, match.Value.Length - 5), System.Globalization.CultureInfo.InvariantCulture);
     private static readonly Regex Digits = new(@"\p{Nd}", RegexOptions.CultureInvariant);
     // Preserve numeric expressions and nearby units verbatim, including times, ranges and temperatures.
-    private const string Numeric = @"\d+(?:[.,/]\d+)*(?:\s*[-–—]\s*\d+(?:[.,/]\d+)*)?(?:(?:\s*[- ]?\s*)(?:°\s*[CF]|degrees?(?:\s+[CF])?|minutes?|mins?|hours?|hrs?|seconds?|secs?|kg|mg|ml|g|l|tbsp|tsp|cups?|pieces?|cloves?|slices?|grams?|kilograms?|tablespoons?|teaspoons?)(?![\p{L}\p{N}]))?";
+    private const string Numeric = @"\d+(?:[.,/]\d+)*(?:\s*[-–—]\s*\d+(?:[.,/]\d+)*)?(?:(?:\s*[- ]?\s*)(?:°\s*[CF]|degrees?(?:\s+[CF])?|minutes?|mins?|hours?|hrs?|seconds?|secs?|kg|mg|ml|g|l|tbsp|tsp|cups?|pieces?|cloves?|slices?|grams?|kilograms?|tablespoons?|teaspoons?|cm|mm|inch(?:es)?|centimeters?|centimetres?|millimeters?|millimetres?)(?![\p{L}\p{N}]))?";
 
     // Only render units from already-validated protected numeric tokens. Never
     // convert a numeric value, infer a missing amount, or change the English plan.
     private static string ChineseQuantity(string value)
     {
-        var match = Regex.Match(value, @"^(?<amount>\d+(?:[.,/]\d+)*(?:\s*[-–—]\s*\d+(?:[.,/]\d+)*)?)\s*(?<unit>[a-z]+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var match = Regex.Match(value, @"^(?<amount>\d+(?:[.,/]\d+)*(?:\s*[-–—]\s*\d+(?:[.,/]\d+)*)?)\s*-?\s*(?<unit>[a-z]+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success) return value;
         string? unit = match.Groups["unit"].Value.ToLowerInvariant() switch
         {
             "g" or "gram" or "grams" => "克",
             "kg" or "kilogram" or "kilograms" => "千克",
             "mg" => "毫克", "ml" => "毫升", "l" => "升",
+            "cm" or "centimeter" or "centimeters" or "centimetre" or "centimetres" => "厘米",
+            "mm" or "millimeter" or "millimeters" or "millimetre" or "millimetres" => "毫米",
+            "inch" or "inches" => "英寸",
             "tbsp" or "tablespoon" or "tablespoons" => "汤匙",
             "tsp" or "teaspoon" or "teaspoons" => "茶匙",
             "minute" or "minutes" or "min" or "mins" => "分钟",
@@ -37,7 +41,7 @@ internal static class RecipeTranslation
         return unit is null ? value : match.Groups["amount"].Value + unit;
     }
 
-    internal sealed record Field(string Text, string[] Values, string[] Blocked, string OriginalText)
+    internal sealed record Field(string Text, string[] Values, string[] Blocked, string OriginalText, bool AllowNarrativeReorder = false)
     {
         public string? Restore(string? translated) => Restore(translated, out _);
 
@@ -54,8 +58,13 @@ internal static class RecipeTranslation
             if (string.IsNullOrWhiteSpace(translated)) { reason = "empty field"; return null; }
             var matches = Token.Matches(translated);
             if (matches.Count != Values.Length) { reason = "protected token count mismatch"; return null; }
-            for (int i = 0; i < matches.Count; i++)
-                if (matches[i].Value != $"[[P{i}]]") { reason = "protected token order or identity mismatch"; return null; }
+            // Names, descriptions and flavor notes without quantities can use
+            // natural Chinese word order, but every protected identity must appear exactly once.
+            bool orderRequired = !AllowNarrativeReorder || Values.Any(value => Digits.IsMatch(value));
+            var expected = Enumerable.Range(0, Values.Length).Select(i => $"[[P{i}]]").ToArray();
+            var actual = matches.Select(match => match.Value).ToArray();
+            if (orderRequired ? !actual.SequenceEqual(expected) : !actual.Order().SequenceEqual(expected.Order()))
+            { reason = "protected token order or identity mismatch"; return null; }
 
             string freeText = Token.Replace(translated, " ");
             if (Digits.IsMatch(freeText) || freeText.Contains("[[") || freeText.Contains("]]"))
@@ -64,8 +73,7 @@ internal static class RecipeTranslation
             if (unprotected is not null)
             { reason = $"unprotected food mention ({unprotected})"; return null; }
 
-            int index = 0;
-            string restored = Token.Replace(translated, _ => Values[index++]);
+            string restored = Token.Replace(translated, match => Values[TokenIndex(match)]);
             if (!IngredientNames.ContainsHan(restored)) { reason = "no Chinese text"; return null; }
             return restored;
         }
@@ -79,13 +87,14 @@ internal static class RecipeTranslation
             int index = 0;
             string display = Token.Replace(translated, match =>
             {
-                int i = index++;
+                int position = index++;
+                int i = TokenIndex(match);
                 string value = ChineseQuantity(Values[i]);
                 // Bare quantities immediately before counted eggs or tomatoes
                 // receive the Chinese classifier, unless prose already supplies one.
-                if (i + 1 < Values.Length && Regex.IsMatch(Values[i], @"^\d+(?:[.,/]\d+)*$") &&
-                    Values[i + 1] is "鸡蛋" or "番茄" &&
-                    string.IsNullOrWhiteSpace(translated[(match.Index + match.Length)..matches[i + 1].Index]))
+                if (position + 1 < matches.Count && Regex.IsMatch(Values[i], @"^\d+(?:[.,/]\d+)*$") &&
+                    Values[TokenIndex(matches[position + 1])] is "鸡蛋" or "番茄" &&
+                    string.IsNullOrWhiteSpace(translated[(match.Index + match.Length)..matches[position + 1].Index]))
                     value += "个";
                 return value;
             });
@@ -145,6 +154,28 @@ internal static class RecipeTranslation
             Protect("fried rice", "炒饭");
         if (canonicalNames.Contains("cooking oil"))
             Protect("oil", "油");
+        // Culinary shorthand is display-only and does not alter pantry identity.
+        // Resolve a broad term to a specific listed ingredient only when unambiguous.
+        // Never infer a cut from stock, sauce, or another unrelated ingredient.
+        void ProtectUniqueShorthand(string shorthand, params string[] members)
+        {
+            if (canonicalNames.Contains(shorthand)) return;
+            var present = members.Where(canonicalNames.Contains).Distinct().ToArray();
+            if (present.Length != 1) return;
+            string label = IngredientNames.ChineseLabel(present[0]);
+            Protect(shorthand, label);
+            Protect(shorthand + "s", label);
+        }
+        ProtectUniqueShorthand("chicken", "chicken breast", "chicken thigh", "chicken drumstick", "chicken wing", "chicken leg", "chicken liver");
+        ProtectUniqueShorthand("pork", "pork belly", "pork loin", "pork mince", "pork ribs", "pork liver");
+        ProtectUniqueShorthand("beef", "beef mince", "beef brisket", "beef steak");
+        ProtectUniqueShorthand("duck", "duck breast");
+        ProtectUniqueShorthand("melon", "bitter melon", "winter melon", "watermelon");
+        ProtectUniqueShorthand("mushroom", "shiitake mushroom", "button mushroom", "enoki mushroom", "oyster mushroom", "king oyster mushroom", "shimeji mushroom", "wood ear mushroom", "lion's mane mushroom", "dried shiitake mushroom");
+        ProtectUniqueShorthand("oil", "olive oil", "sesame oil", "peanut oil", "vegetable oil", "canola oil", "coconut oil", "sunflower oil", "corn oil", "palm oil", "soybean oil", "rice bran oil", "chili oil");
+        ProtectUniqueShorthand("pepper", "black pepper", "ground black pepper", "white pepper", "bell pepper", "red bell pepper", "green bell pepper", "green pepper", "chili pepper", "red chili pepper", "green chili pepper");
+        // Capture the ingredient vocabulary before adding technique phrases.
+        var quantityTerms = sourceTerms.Keys.ToArray();
         if (canonicalNames.Contains("egg"))
         {
             Protect("poached egg", "水波蛋"); Protect("poached eggs", "水波蛋");
@@ -152,12 +183,18 @@ internal static class RecipeTranslation
             Protect("whites are set", "蛋白凝固");
             Protect("egg yolk", "蛋黄"); Protect("egg yolks", "蛋黄");
             Protect("yolk", "蛋黄"); Protect("yolks", "蛋黄");
+            Protect("egg curds", "鸡蛋碎"); Protect("curds of egg", "鸡蛋碎");
+            Protect("scrambled eggs", "炒鸡蛋"); Protect("scrambled egg", "炒鸡蛋");
         }
         Protect("poach", "低温浸煮"); Protect("poached", "低温浸煮的");
         Protect("poaching", "低温浸煮");
         Protect("moisture", "水分"); Protect("water content", "含水量");
         Protect("creamy", "柔滑");
         Protect("saltiness", "咸味"); Protect("sweetness", "甜味");
+        Protect("confit", "油封"); Protect("oil-free", "无油"); Protect("without oil", "不用油");
+        Protect("oiliness", "油腻感"); Protect("greasy", "油腻");
+        Protect("creaminess", "柔滑口感"); Protect("richness", "浓郁口感");
+        Protect("maillard reaction", "美拉德反应");
         // The Chinese name of caramelization contains the character 糖, but the
         // source cooking technique does not instruct the user to add sugar.
         // Restore it only when the English source actually contains that term.
@@ -169,29 +206,37 @@ internal static class RecipeTranslation
         string ingredientPattern = sourceTerms.Count == 0 ? "(?!)" :
             @"(?<![\p{L}\p{N}])(?:" + string.Join("|", sourceTerms.Keys.OrderByDescending(term => term.Length).Select(Regex.Escape)) +
             @")(?![\p{L}\p{N}])";
-        var pattern = new Regex("(?<ingredient>" + ingredientPattern + ")|(?<number>" + Numeric + ")",
+        string quantityIngredientPattern = quantityTerms.Length == 0 ? "(?!)" :
+            @"(?<![\p{L}\p{N}])(?:" + string.Join("|", quantityTerms.OrderByDescending(term => term.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{N}])";
+        // Explicit English "amount of ingredient" is one protected unit. This
+        // prevents an otherwise valid repair separating 0.5 tsp from its salt.
+        var pattern = new Regex("(?<compound>(?<amount>" + Numeric + @")\s+of\s+(?<food>" + quantityIngredientPattern + "))|(?<ingredient>" + ingredientPattern + ")|(?<number>" + Numeric + ")",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var blocked = names.Concat(exclusions).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        Field Mask(string text)
+        Field Mask(string text, bool allowNarrativeReorder = false)
         {
             var values = new List<string>();
             string masked = pattern.Replace(text, match =>
             {
                 string id = $"[[P{values.Count}]]";
                 string value = match.Value;
-                if (match.Groups["ingredient"].Success)
+                if (match.Groups["compound"].Success)
+                {
+                    value = ChineseQuantity(match.Groups["amount"].Value) + sourceTerms[match.Groups["food"].Value];
+                }
+                else if (match.Groups["ingredient"].Success)
                 {
                     value = sourceTerms[value];
                 }
                 values.Add(value);
                 return id;
             });
-            return new Field(masked, values.ToArray(), blocked, text);
+            return new Field(masked, values.ToArray(), blocked, text, allowNarrativeReorder);
         }
 
-        return new PreparedDish(Mask(dish.Name), Mask(dish.Description), dish.Steps.Select(Mask).ToArray(),
-            Mask(dish.Upgrade), Mask(dish.Pairing));
+        return new PreparedDish(Mask(dish.Name, true), Mask(dish.Description, true), dish.Steps.Select(step => Mask(step)).ToArray(),
+            Mask(dish.Upgrade), Mask(dish.Pairing, true));
     }
 
     // Partial display translations never contain rejected text. Empty strings tell the

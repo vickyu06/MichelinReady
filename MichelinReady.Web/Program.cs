@@ -606,7 +606,9 @@ static Validation Validate(
         "butter", "cheese", "yogurt",
         "cream", "honey", "bacon",
         "duck", "turkey", "gelatin",
-        "lard", "ghee"
+        "lard", "ghee", "crab", "squid", "cod", "ham", "sausage", "mayonnaise", "oyster", "bass", "bouillon",
+        "scallop", "mussel", "clam", "octopus", "mackerel", "sardine", "tilapia", "grouper", "anchovy", "anchovies",
+        "prawns", "parmesan", "mozzarella", "cheddar"
     ];
 
     // A conservative text check adds protection against ingredients that
@@ -1431,8 +1433,11 @@ app.MapPost("/api/plan", async Task<IResult> (
                 which is the cooking medium, and which amount belongs to which ingredient. Never copy its
                 protected ingredient names or numeric values into the output. Output the dishes only.
                 You are a translator, not a recipe generator. Keep the exact dish order and step count.
-                Every [[P0]], [[P1]], etc. is a protected ingredient or number/unit expression.
-                Copy every placeholder exactly once in the same order in its own field. Do not translate,
+                Every [[P0]], [[P1]], etc. is a protected ingredient, number/unit expression, or combined quantity and ingredient.
+                Copy every placeholder exactly once in its own field. In name, description and pairing ONLY,
+                if the original field has no numeric values, natural Chinese word order may reorder the
+                placeholders. In cooking steps, technique, and any field containing a numeric value,
+                preserve their exact order. Do not translate,
                 remove, duplicate, or add placeholders. Do not add numbers, ingredients, food names,
                 substitutions, times, temperatures, quantities or cooking advice.
                 Placeholder numbering starts at zero separately in each field. For example,
@@ -2086,7 +2091,7 @@ TranslationRegression("Real recipe fixture accepts all nine safely translated fi
 TranslationRegression("Source-authorized rice shorthand and egg technique remain protected", friedPrep.Name.Values.Contains("炒饭") && friedPrep.Name.Values.Contains("水波蛋") && friedPrep.Steps[1].Values.Contains("水分"));
 TranslationRegression("Additional excluded peanut is still rejected", friedPrep.Name.Restore(friedZh.Name + "配花生", out var foodReason) is null && foodReason.Contains("花生"));
 TranslationRegression("Additional cooking water is still rejected", friedPrep.Steps[2].Restore(friedZh.Steps[2] + "并加水") is null);
-TranslationRegression("Extra quantity and reordered placeholders remain rejected", friedPrep.Name.Restore(friedZh.Name + " 2") is null && friedPrep.Name.Restore(friedZh.Name.Replace("[[P0]]", "[[P1]]")) is null);
+TranslationRegression("Extra quantity and duplicate placeholders remain rejected", friedPrep.Name.Restore(friedZh.Name + " 2") is null && friedPrep.Name.Restore(friedZh.Name.Replace("[[P0]]", "[[P1]]")) is null);
 
 // Simulate the second live benchmark: only one step reordered its tokens.
 var badSteps = friedZh.Steps.ToList();
@@ -2155,10 +2160,47 @@ var quantityFormat = RecipeTranslation.Prepare(quantityFormatDish, ["peanut"]);
 var formatStep = quantityFormat.Steps[0].RestoreForDisplay("[[P0]]煮 [[P1]][[P2]]持续 [[P3]]，直至[[P4]]凝固。", out _);
 TranslationRegression("Chinese display adds classifier and removes duplicate cooking words", formatStep == "低温浸煮3个鸡蛋持续3-4分钟，直至蛋白凝固。");
 TranslationRegression("Chinese display does not duplicate a supplied classifier", quantityFormat.Steps[0].RestoreForDisplay("[[P0]][[P1]]个[[P2]]持续[[P3]]，直到[[P4]]。", out _)?.Contains("3个鸡蛋") == true);
-TranslationRegression("Chinese display keeps decimal amounts and tomato counts", quantityFormat.Steps[1].RestoreForDisplay("切片[[P0]][[P1]]，加热[[P2]][[P3]]。", out _) == "切片2个番茄，加热1.5汤匙油。");
+TranslationRegression("Chinese display keeps decimal amounts and tomato counts", quantityFormat.Steps[1].RestoreForDisplay("切片[[P0]][[P1]]，加热[[P2]]。", out _) == "切片2个番茄，加热1.5汤匙油。");
 TranslationRegression("Chinese display keeps temperature and duration unchanged in value", quantityFormat.Steps[2].RestoreForDisplay("等待[[P0]]，温度[[P1]]。", out _) == "等待30秒，温度180°C。");
 TranslationRegression("Chinese display formatting cannot bypass quantity validation", quantityFormat.Steps[0].RestoreForDisplay("[[P0]][[P1]][[P2]]持续[[P3]]，直到[[P4]]。再加5个鸡蛋。", out _) is null);
 TranslationRegression("Chinese display removes artificial spacing from dish titles", friedPrep.Name.RestoreForDisplay("[[P0]] [[P1]] 和 [[P2]] [[P3]] 配 [[P4]]", out _) == "大蒜蘑菇和菠菜炒饭配水波蛋");
+
+// Catalogue and screenshot case: distinct ingredients, reasonable regional terms,
+// and readable non-quantity flavor prose without permitting added identities.
+TranslationRegression("Shared catalogue covers at least 300 named ingredients", IngredientNames.IngredientCount >= 300 && IngredientNames.AliasCount >= 600);
+TranslationRegression("Regional Chinese names map to their precise ingredient identities", IngredientNames.Canonical("羊角豆") == "okra" && IngredientNames.Canonical("苦瓜") == "bitter melon" && IngredientNames.Canonical("沙葛") == "jicama" && IngredientNames.Canonical("芫茜") == "coriander" && IngredientNames.Canonical("雞胸肉") == "chicken breast");
+TranslationRegression("Different ingredients remain distinct in the shared catalogue", IngredientNames.Canonical("卷心菜") != IngredientNames.Canonical("白菜") && IngredientNames.Canonical("鸡胸肉") != IngredientNames.Canonical("鸡腿肉") && IngredientNames.Canonical("米饭") != IngredientNames.Canonical("大米"));
+TranslationRegression("Catalogue normalization handles full-width spaces without guessing", IngredientNames.Canonical("　苦瓜　") == "bitter melon" && IngredientNames.Canonical("未知食材") == "未知食材");
+Test("New seafood alias cannot bypass vegan screening", bilingual with { Menu = false, Mode = "Discovery", Vegan = true, Ingredients = [new PantryItem("扇贝", 100, "g", "normal")] }, new Candidate(1, [MakeDish("Scallops", new FoodAmount("scallop", 100, "g"))]), false, "vegan preferences");
+var cabbageDish = new AiDish("Cabbage and Egg Fried Rice", "A simple stir-fry.", 15, "Easy",
+    [new("cabbage", 100, "g"), new("egg", 2, "pieces"), new("salt", 0.5m, "tsp"), new("cooked rice", 1, "pieces")],
+    ["Cook cabbage with 2 eggs.", "Add rice.", "Serve."], "", "The sweetness of the caramelized cabbage balances the savory richness of the eggs and neutral rice base for a harmonious bite. The texture contrasts tender rice with the slight crunch of the cooked cabbage and soft curds of egg. Plate by mounding the rice high in the center of a warm bowl to showcase the flecks of yellow egg and green-white cabbage.");
+var cabbagePrep = RecipeTranslation.Prepare(cabbageDish, ["peanut"]);
+var naturalPairing = "[[P1]][[P2]]的[[P0]]与[[P4]]的[[P3]]和清淡的[[P5]]相互平衡。柔软的[[P6]]、微脆的熟[[P7]]和嫩滑的[[P8]]形成对比。将[[P9]]堆在温热的碗中央，突显黄色[[P10]]与青白色[[P11]]。";
+TranslationRegression("Screenshot flavor note accepts natural Chinese ordering without losing ingredients", cabbagePrep.Pairing.RestoreForDisplay(naturalPairing, out _)?.Contains("焦糖化卷心菜的甜味") == true);
+TranslationRegression("Reordered narrative still rejects a duplicated or missing token", cabbagePrep.Pairing.Restore(naturalPairing.Replace("[[P1]]", "[[P0]]")) is null);
+TranslationRegression("Reordered narrative still rejects an undeclared ingredient", cabbagePrep.Pairing.Restore(naturalPairing + "加入花生。") is null);
+TranslationRegression("Cooking steps still reject reordered quantities or ingredient identities", cabbagePrep.Steps[0].Restore("将[[P2]]与[[P1]][[P0]]烹调。") is null);
+var quantifiedDescription = RecipeTranslation.Prepare(cabbageDish with { Description = "100 g cabbage with egg." }, []);
+TranslationRegression("Narrative with quantities still requires original order", quantifiedDescription.Description.Restore("[[P2]]配[[P0]][[P1]]。") is null);
+
+// Regional live benchmark: broad English shorthand must be grounded in the
+// precise listed ingredient, never silently canonicalized in the pantry.
+var regionalDish = new AiDish("Stir-Fried Bitter Melon and Okra with Chicken", "A savory skillet dish featuring tender chicken breast paired with the distinct crunch of okra and the earthy bitterness of melon, balanced by aromatic garlic.", 15, "Easy",
+    [new("bitter melon", 150, "g"), new("okra", 150, "g"), new("chicken breast", 200, "g"), new("garlic", 3, "cloves"), new("cooking oil", 2, "tbsp"), new("salt", 1, "tsp"), new("cooked rice", 300, "g")],
+    ["Return the chicken to the pan, toss everything together for 1 minute to combine flavors, and serve immediately over the cooked rice.", "Add the bitter melon and okra to the skillet, stir-frying for 4-5 minutes until the okra is tender-crisp and the melon softens.", "Cut the okra into 1-inch rounds and 1cm slices."], "", "The earthy crunch of okra and the distinct bitterness of the melon balance the mild sweetness of the chicken, creating a complex savory profile against the neutral rice base.");
+var regionalPrep = RecipeTranslation.Prepare(regionalDish, ["peanut"]);
+TranslationRegression("Regional shorthand chicken preserves the listed breast cut in title and steps", regionalPrep.Name.Values.Contains("鸡胸肉") && regionalPrep.Steps[0].RestoreForDisplay("将[[P0]]放回锅中，翻炒[[P1]]使风味融合，立即盛在[[P2]]上。", out _)?.Contains("鸡胸肉") == true);
+TranslationRegression("Regional shorthand melon preserves the listed bitter melon in descriptions and repeated instructions", regionalPrep.Description.Values.Contains("苦瓜") && regionalPrep.Steps[1].Values.Count(v => v == "苦瓜") == 2 && regionalPrep.Pairing.Values.Contains("苦瓜"));
+TranslationRegression("Chicken shorthand does not authorize an extra unprotected chicken ingredient", regionalPrep.Steps[0].Restore("加入[[P0]]，翻炒[[P1]]，配[[P2]]，另加鸡肉。") is null);
+var ambiguousMelon = RecipeTranslation.Prepare(regionalDish with { Ingredients = [..regionalDish.Ingredients, new("winter melon", 100, "g")] }, []);
+TranslationRegression("Ambiguous melon shorthand does not guess which ingredient is meant", ambiguousMelon.Steps[1].Values.Count(v => v == "苦瓜") == 1);
+var stockOnly = RecipeTranslation.Prepare(regionalDish with { Ingredients = [new("chicken stock", 200, "ml"), new("cooked rice", 300, "g")] }, []);
+TranslationRegression("Chicken stock cannot authorize chicken meat shorthand", !stockOnly.Steps[0].Values.Contains("鸡胸肉") && !stockOnly.Steps[0].Values.Contains("鸡肉"));
+TranslationRegression("Dimensional units are protected and localized without changing value", regionalPrep.Steps[2].RestoreForDisplay("将[[P0]]切成[[P1]]圆片和[[P2]]薄片。", out _) == "将秋葵切成1英寸圆片和1厘米薄片。");
+var seasoningPrep = RecipeTranslation.Prepare(cabbageDish with { Steps = ["Season with the remaining 0.5 tsp of salt, tossing everything together for another 2 minutes until heated through.", "Add 300g of cooked rice.", "Serve."] }, []);
+TranslationRegression("Source amount of salt stays inseparable from ingredient in repaired display", seasoningPrep.Steps[0].Values.SequenceEqual(["0.5茶匙盐", "2 minutes"]) && seasoningPrep.Steps[0].RestoreForDisplay("用剩余的[[P0]]调味，再翻炒[[P1]]直至热透。", out _) == "用剩余的0.5茶匙盐调味，再翻炒2分钟直至热透。");
+TranslationRegression("Source amount of rice is rendered without changing value", seasoningPrep.Steps[1].RestoreForDisplay("加入[[P0]]。", out _) == "加入300克熟米饭。");
 
     return Results.Ok(results);
 });
