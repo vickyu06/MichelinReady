@@ -752,7 +752,8 @@ Object.assign(translations.en, {
   "privacyBody4": "Google sign-in (optional):",
   "privacyBody3": "1. Information we process",
   "privacyBody2": "MichelinReady is a student hackathon project that suggests recipes using ingredients you already have. This policy explains what information the application uses, how it is stored and who receives it.",
-  "privacyBody1": "MichelinReady \u00b7 Last updated December 21, 2026"
+  "privacyLimits": "We use a random session cookie to limit AI requests for guests and signed-in users. The server counts requests in memory by browser session and network address.",
+  "privacyBody1": "MichelinReady \u00b7 Last updated December 24, 2026"
 });
 Object.assign(translations.zh, {
   "privacyPageTitle": "\u9690\u79c1\u653f\u7b56 | MichelinReady",
@@ -798,7 +799,8 @@ Object.assign(translations.zh, {
   "privacyBody4": "Google \u767b\u5f55\uff08\u53ef\u9009\uff09\uff1a",
   "privacyBody3": "1. \u6211\u4eec\u5904\u7406\u7684\u4fe1\u606f",
   "privacyBody2": "MichelinReady \u662f\u4e00\u4e2a\u5b66\u751f\u9ed1\u5ba2\u677e\u9879\u76ee\uff0c\u5229\u7528\u4f60\u5df2\u6709\u7684\u98df\u6750\u63d0\u4f9b\u98df\u8c31\u5efa\u8bae\u3002\u672c\u653f\u7b56\u8bf4\u660e\u5e94\u7528\u4f7f\u7528\u54ea\u4e9b\u4fe1\u606f\u3001\u5982\u4f55\u50a8\u5b58\u8fd9\u4e9b\u4fe1\u606f\uff0c\u4ee5\u53ca\u54ea\u4e9b\u670d\u52a1\u65b9\u4f1a\u63a5\u6536\u8fd9\u4e9b\u4fe1\u606f\u3002",
-  "privacyBody1": "MichelinReady \u00b7 \u6700\u540e\u66f4\u65b0\uff1a2026\u5e7412\u670821\u65e5"
+  "privacyLimits": "我们使用随机会话 Cookie 限制访客和已登录用户的 AI 请求次数。服务器在内存中按浏览器会话和网络地址统计请求次数。",
+  "privacyBody1": "MichelinReady \u00b7 \u6700\u540e\u66f4\u65b0\uff1a2026\u5e7412\u670824\u65e5"
 });
 
 Object.assign(dynamicUiZh, {

@@ -7,3 +7,12 @@
 **/secrets.json
 **/appsettings.*.local.json
 .DS_Store
+**/appsettings.Local.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/client_secret*.json
+**/service-account*.json
+**/*.publishsettings
+**/*.pubxml

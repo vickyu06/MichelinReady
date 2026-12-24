@@ -1,0 +1,21 @@
+# Private developer settings and deployment credentials at any depth
+.env
+.env.*
+!.env.example
+!.env.sample
+secrets.json
+appsettings.*.local.json
+appsettings.Local.json
+*.pem
+*.key
+*.p12
+*.pfx
+client_secret*.json
+service-account*.json
+*.publishsettings
+*.pubxml
+**/bin/
+**/obj/
+__pycache__/
+*.pyc
+.DS_Store

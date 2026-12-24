@@ -73,22 +73,15 @@ if (string.IsNullOrWhiteSpace(apiKey))
 
 // Count actual provider calls, including recipe correction attempts.
 // These limits are shared by all visitors to this server instance.
-var hourlyLimit = builder.Configuration.GetValue("AI_CALLS_PER_HOUR", 120);
+var aiProtection = new AiProtection(builder.Configuration);
+app.Use(aiProtection.Invoke);
 var concurrentLimit = builder.Configuration.GetValue("AI_MAX_CONCURRENT_CALLS", 3);
 var queueLimit = builder.Configuration.GetValue("AI_MAX_QUEUED_CALLS", 6);
 
-if (hourlyLimit < 1 || concurrentLimit < 1 || queueLimit < 0)
+if (concurrentLimit < 1 || queueLimit < 0)
 {
     throw new InvalidOperationException("AI request limits must be positive integers.");
 }
-
-using var aiRateLimiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
-{
-    PermitLimit = hourlyLimit,
-    Window = TimeSpan.FromHours(1),
-    QueueLimit = 0,
-    AutoReplenishment = true
-});
 
 using var aiConcurrencyLimiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
 {
@@ -318,11 +311,11 @@ async Task<T> AskAI<T>(
         );
     }
 
-    using var rateLease = aiRateLimiter.AttemptAcquire();
-    if (!rateLease.IsAcquired)
+    int retryAfter = aiProtection.ReserveCall();
+    if (retryAfter > 0)
     {
         throw new HttpRequestException(
-            "The shared AI service has reached its hourly request limit. Please try again later.",
+            $"The shared AI limit has been reached. Try again in {(retryAfter + 59) / 60} minute(s).",
             null,
             System.Net.HttpStatusCode.TooManyRequests
         );
@@ -1263,8 +1256,8 @@ app.MapPost("/api/plan", async Task<IResult> (
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.Message);
-
+            if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } && accepted.Count == 0)
+                return Results.Json(new { error = AIError(ex) }, statusCode: 429);
             warning = AIError(ex);
 
             trace.Add(new TraceEntry(
@@ -1713,7 +1706,7 @@ app.MapPost("/api/scan", async Task<IResult> (
     }
     catch (Exception ex)
     {
-        Console.WriteLine(ex.Message);
+        app.Logger.LogWarning("Photo scan failed: {Reason}", ex.GetType().Name);
 
         return Results.Problem(
             AIError(ex),
